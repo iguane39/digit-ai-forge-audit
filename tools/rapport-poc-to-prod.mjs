@@ -107,11 +107,10 @@ const mo = (n, lang) => { const v = (n / 1048576).toFixed(1); return `${lang ===
 /** Le bloc de l'onglet Tests qui porte le dashboard (embarqué ou lié). Le script est autonome : il ne touche que ses éléments. */
 function blocDashboardTests(dt, F, lang) {
   const T = F.dt;
-  const source = `<p class="dt-source">${esc(T.source)} · <code>${esc(dt.nom)}</code> · ${esc(mo(dt.octets, lang))} · ${esc(T.empreinte)} <code title="${esc(dt.sha256)}">${esc(dt.sha256.slice(0, 16))}…</code></p>`;
   if (dt.mode !== 'embarque') {
     const href = dt.lien.split('/').map(encodeURIComponent).join('/');
     return `<div class="dt-bloc" id="dashboardTests" data-dt-mode="lien">
-      <div class="lire" data-mesure-lecture><h3 id="dt-titre">${esc(T.titre)}</h3>${source}<p>${esc(fmt(T.lie, mo(dt.charge_octets, lang), mo(dt.plafond, lang)))}</p></div>
+      <div class="lire" data-mesure-lecture><h3 id="dt-titre">${esc(T.titre)}</h3><p>${esc(fmt(T.lie, mo(dt.charge_octets, lang), mo(dt.plafond, lang)))}</p></div>
       <div class="dt-actions"><a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${esc(T.ouvrir_lien)}</a></div></div>`;
   }
   const messages = { afficher: T.afficher, masquer: T.masquer, chargement: T.chargement, pret: T.pret, erreur: T.erreur, ancien: T.ancien };
@@ -146,7 +145,7 @@ function blocDashboardTests(dt, F, lang) {
   });
 })();`.replace(/<\/script/gi, '<\\/script');
   return `<div class="dt-bloc" id="dashboardTests" data-dt-mode="embarque">
-      <div class="lire" data-mesure-lecture><h3 id="dt-titre">${esc(T.titre)}</h3>${source}<p>${esc(T.embarque)}</p></div>
+      <div class="lire" data-mesure-lecture><h3 id="dt-titre">${esc(T.titre)}</h3><p>${esc(T.embarque)}</p></div>
       <div class="dt-actions">
         <button class="btn" type="button" data-dt="afficher" aria-expanded="false" aria-controls="dt-cadre">${esc(T.afficher)}</button>
         <button class="btn" type="button" data-dt="ouvrir">${esc(T.ouvrir)}</button>
@@ -163,8 +162,6 @@ function blocDashboardTests(dt, F, lang) {
 /** Styles du bloc : jetons du thème seulement (la parité sombre et oracle-tokens les lisent). */
 const DT_CSS = `.dt-bloc{margin:0 0 1.5rem;padding:1rem 1.25rem;border:1px solid var(--r-voile);border-radius:8px;background:var(--r-surface)}
 .dt-bloc h3{margin:0 0 .5rem}
-.dt-source{font-size:.85rem;color:var(--r-encre-2);overflow-wrap:anywhere}
-.dt-source code{font-family:var(--r-mono)}
 .dt-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0 .25rem}
 .dt-actions a.btn{text-decoration:none}
 .dt-etat{min-height:1.2em;margin:.25rem 0 0;font-size:.85rem;color:var(--r-encre-2)}
@@ -373,7 +370,7 @@ const FIXES = {
     chemins_titre: 'Par où commencer, selon qui vous êtes',
     nav: 'Sommaire', ecarts_lien: "Ce que ce rapport ne dit pas", meta_dim: '%1 dim.', meta_regles: '%1 règles', meta_actions: '%1 actions', meta_lignes: '%1 lignes', meta_methode: 'barèmes', meta_dashboard: 'rapport détaillé',
     dt: {
-      titre: 'Rapport de tests détaillé', source: 'Produit par forge-tests', empreinte: 'empreinte SHA-256',
+      titre: 'Rapport de tests détaillé',
       embarque: "Le rapport de tests complet, test par test, est embarqué dans ce fichier : il s'ouvre depuis ce rapport, sans autre fichier.",
       lie: "Le rapport de tests complet pèse %1 une fois compressé, au-delà du plafond d'embarquement (%2) : ce rapport le lie, et le fichier doit voyager dans le même dossier que lui.",
       afficher: 'Afficher ici', masquer: 'Masquer', ouvrir: 'Ouvrir dans un nouvel onglet', telecharger: 'Télécharger', ouvrir_lien: 'Ouvrir le rapport de tests',
@@ -440,7 +437,7 @@ const FIXES = {
     chemins_titre: 'Where to start, depending on who you are',
     nav: 'Contents', ecarts_lien: 'What this report does not say', meta_dim: '%1 dim.', meta_regles: '%1 rules', meta_actions: '%1 actions', meta_lignes: '%1 rows', meta_methode: 'scales', meta_dashboard: 'detailed report',
     dt: {
-      titre: 'Detailed test report', source: 'Produced by forge-tests', empreinte: 'SHA-256 fingerprint',
+      titre: 'Detailed test report',
       embarque: 'The full test report, test by test, is embedded in this file: it opens from this report, with no other file.',
       lie: 'The full test report weighs %1 once compressed, above the embedding ceiling (%2): this report links to it, and the file must travel in the same folder.',
       afficher: 'Show here', masquer: 'Hide', ouvrir: 'Open in a new tab', telecharger: 'Download', ouvrir_lien: 'Open the test report',
