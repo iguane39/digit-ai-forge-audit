@@ -2,7 +2,12 @@
 // AuditCore — build-rapport (M5 v1) : rapport-data.json + tenant → rapport HTML autonome thémé.
 // Recommandé : passer le gate machine d'abord (verifier-rapport). Usage :
 //   node tools/build-rapport.mjs <rapport-data.json> --tenant <tenant.yaml> [--out <fichier.html>] [--forme poc-to-prod|vues]
-//                                [--copie-output <dossier>]
+//                                [--copie-output <dossier>] [--dashboard-tests <dashboard.html>]
+//
+// TF-2925 (décision du porteur « A1 » du 30/11/2026) — `--dashboard-tests <fichier>` joint le « Dashboard tests » HTML de
+// forge-tests (option --livrables) à l'onglet Tests : embarqué compressé dans le rapport, qui reste un seul fichier, ou lié
+// au-delà du plafond (PLAFOND_DASHBOARD_TESTS_OCTETS de rapport-poc-to-prod.mjs). Sans l'option, le manifeste d'écarts dit
+// que le rapport de tests détaillé n'est pas joint. La forme `vues` ne le porte pas : l'option y est refusée.
 //
 // TF-2261 (RT-52, Produit-84) — `--copie-output <dossier>` dépose le rendu et ses compagnons (.remediation-actions.yaml,
 // .controles-evalues.json) dans ce dossier, en pratique output/05-audits/ du produit, et range sous `old/` les indices
@@ -20,14 +25,14 @@ import { execFileSync } from 'node:child_process';
 import * as yaml from 'js-yaml';
 import { rel, loadTenant, loadJson, loadYaml, valeurFichierOuUsage, valeurDossierOuUsage } from './lib.mjs';
 import { renderRapport, buildPlan, planToActions, controlesEvalues } from './rapport-engine.mjs';
-import { rendreRapportPocToProd, GABARIT_ID, GABARIT_VERSION } from './rapport-poc-to-prod.mjs';
+import { rendreRapportPocToProd, preparerDashboardTests, GABARIT_ID, GABARIT_VERSION } from './rapport-poc-to-prod.mjs';
 import { construireTheme } from './build-theme.mjs';
 import { deposerCopie, verifierOutputAJour } from './copie-output.mjs';
 
 const FORMES = ['poc-to-prod', 'vues'];
 const file = process.argv[2];
 const tIdx = process.argv.indexOf('--tenant');
-const USAGE = 'Usage: node tools/build-rapport.mjs <rapport-data.json> --tenant <tenant.yaml> [--out <fichier.html>] [--forme poc-to-prod|vues] [--copie-output <dossier>]';
+const USAGE = 'Usage: node tools/build-rapport.mjs <rapport-data.json> --tenant <tenant.yaml> [--out <fichier.html>] [--forme poc-to-prod|vues] [--copie-output <dossier>] [--dashboard-tests <dashboard.html>]';
 if (!file || tIdx === -1) { console.error(USAGE); process.exit(2); }
 const tenantArg = valeurFichierOuUsage(process.argv, '--tenant', USAGE);   // TF-2131 : une option n'est jamais le fichier d'une autre
 const { cfg, tenantDir } = loadTenant(tenantArg);
@@ -36,6 +41,8 @@ const copieArg = valeurDossierOuUsage(process.argv, '--copie-output', USAGE);   
 const fIdx = process.argv.indexOf('--forme');
 const forme = fIdx === -1 ? 'poc-to-prod' : process.argv[fIdx + 1];
 if (!FORMES.includes(forme)) { console.error(`Option --forme : « ${forme ?? ''} » inconnue (${FORMES.join(' | ')}).`); console.error(USAGE); process.exit(2); }
+const dashboardArg = valeurFichierOuUsage(process.argv, '--dashboard-tests', USAGE);   // TF-2925
+if (dashboardArg !== undefined && forme === 'vues') { console.error('Option --dashboard-tests : la forme « vues » ne porte pas le rapport de tests détaillé ; rendre la forme par défaut (poc-to-prod).'); console.error(USAGE); process.exit(2); }
 
 const data = loadJson(path.resolve(file));
 const lang = cfg.tenant.language === 'en' ? 'en' : 'fr';
@@ -67,10 +74,16 @@ data._constraints_index = Object.fromEntries(merged.constraints.map(c => [c.id,
   { dimension_audit: c.dimension_audit, criticite: c.criticite, bucket: c.bucket, enforcement: c.enforcement, regle: c.regle }]));
 data._short_code = cfg.tenant.short_code;
 
-const opts = { tenant: cfg.tenant.name, dimensions, families, themeCss, coreVersion: String(cfg.core_version), lang };
-const html = forme === 'vues' ? renderRapport(data, opts) : rendreRapportPocToProd(data, opts).html;
 const out = outArg !== undefined ? path.resolve(outArg)
   : rel('deliverables', 'generated', cfg.tenant.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'rapport-audit.html');
+// TF-2925 : le dashboard de forge-tests, préparé AVANT le rendu (le lien relatif, au-delà du plafond, part du rendu).
+let dashboardTests = null;
+if (dashboardArg !== undefined) {
+  try { dashboardTests = preparerDashboardTests(dashboardArg, { sortie: out }); }
+  catch (e) { console.error(`ERREUR --dashboard-tests : ${e.message}`); process.exit(2); }
+}
+const opts = { tenant: cfg.tenant.name, dimensions, families, themeCss, coreVersion: String(cfg.core_version), lang, dashboardTests };
+const html = forme === 'vues' ? renderRapport(data, opts) : rendreRapportPocToProd(data, opts).html;
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html, 'utf-8');
 
@@ -91,6 +104,12 @@ fs.writeFileSync(evalOut, JSON.stringify(evalues, null, 2) + '\n', 'utf-8');
 console.log(`✔ rapport rendu (forme ${forme}${forme === 'poc-to-prod' ? `, gabarit ${GABARIT_ID} ${GABARIT_VERSION}` : ', rendu par vues gardé pour la transition'}): ${(html.length / 1024).toFixed(0)} Ko → ${out}`);
 console.log(`✔ plan de remédiation: ${plan.length} actions — embarqué dans le HTML ET écrit en ${path.basename(yamlOut)}`);
 console.log(`✔ contrôles évalués: ${evalues.total} (${Object.entries(evalues.compte).map(([k, n]) => `${k} ${n}`).join(', ')}) → ${path.basename(evalOut)}`);
+if (dashboardTests?.mode === 'embarque')
+  console.log(`✔ rapport de tests détaillé embarqué : ${dashboardTests.nom} (${(dashboardTests.octets / 1024).toFixed(0)} Ko, ${(dashboardTests.gzip_base64.length / 1024).toFixed(0)} Ko embarqués, sha256 ${dashboardTests.sha256.slice(0, 16)}…)`);
+else if (dashboardTests)
+  console.log(`⚠ rapport de tests détaillé LIÉ, non embarqué (${(dashboardTests.charge_octets / 1048576).toFixed(1)} Mo compressé, plafond ${(dashboardTests.plafond / 1048576).toFixed(1)} Mo) : « ${dashboardTests.nom} » doit voyager à côté du rapport (lien ${dashboardTests.lien})`);
+else if (forme === 'poc-to-prod')
+  console.log('⚠ rapport de tests détaillé non joint (--dashboard-tests <Dashboard tests de forge-tests>) : déclaré au manifeste d\'écarts');
 // Pas de troncature muette : ce qui ne passe pas le contrat forge se dit.
 if (nonProjetees.length)
   console.log(`⚠ ${nonProjetees.length} action(s) hors YAML (dimension non rattachée, visibles au plan HTML) : ${nonProjetees.map(a => a.source).join(', ')}`);

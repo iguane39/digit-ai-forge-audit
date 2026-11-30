@@ -22,6 +22,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   buildPlan, estBloquant, aUnScore, dimensionsConnues, estIdActionRattache, STR, RES, ICO_PII,
@@ -57,6 +59,118 @@ const tronque = (s, n) => { const t = String(s ?? '').trim(); return t.length > 
 export function phrases(texte) {
   return String(texte ?? '').trim().split(/(?<=[.!?;])\s+(?=[A-ZÀ-ÖØ-Þ0-9«“"(])/u).map((s) => s.trim()).filter(Boolean);
 }
+
+// ── RAPPORT DE TESTS DÉTAILLÉ EMBARQUÉ (TF-2925, décision du porteur « A1 » du 30/11/2026).
+//
+// LE FAIT. forge-tests produit un « Dashboard tests » HTML autonome (option --livrables) qui donne le résultat et la raison
+// de chaque test ; l'onglet Tests du rapport d'audit ne montrait qu'un tableau d'une ligne par suite (data.tests), et aucun
+// outil d'AuditCore ne lisait ni ne liait ce dashboard : le lecteur du rapport transmis n'avait pas accès au détail.
+// Mesuré chez un produit le 15/10/2026 : 2 060 557 à 22 935 350 octets, 102 470 à 571 222 octets en gzip.
+//
+// CE QUE FAIT CE BLOC. `preparerDashboardTests` lit le dashboard, le compresse (gzip niveau 9) et l'encode en base64 : il
+// voyage DANS le rapport, qui reste un seul fichier. Au-delà du plafond, il n'est pas embarqué : le rapport porte un lien
+// relatif vers le fichier, et le manifeste d'écarts dit qu'il doit voyager à côté. Le rendu (`blocDashboardTests`) l'ouvre
+// à la demande dans l'onglet Tests (cadre isolé `sandbox="allow-scripts"`), dans un nouvel onglet, ou le télécharge.
+// Déterminisme : l'octet « système » de l'en-tête gzip (index 9) dépend de la plateforme de zlib ; il est fixé à 0xff
+// (« inconnu », RFC 1952) pour qu'un poste Windows et un runner Linux rendent le même fichier, octet pour octet.
+// Ce que ce bloc NE fait PAS, et c'est déclaré : il ne juge pas le contenu du dashboard (forge-tests le juge à sa
+// production) ; il vérifie seulement qu'il s'agit d'une page HTML et en publie l'empreinte SHA-256, pour qu'un tiers
+// prouve que le rapport de tests embarqué est bien celui que forge-tests a produit. La décompression dans le navigateur
+// passe par `DecompressionStream` (Chrome et Edge 80, Firefox 113, Safari 16.4) : un navigateur plus ancien le dit.
+
+/** Plafond de la charge embarquée (gzip puis base64), en octets : au-delà, le rapport lie le dashboard au lieu de l'embarquer. */
+export const PLAFOND_DASHBOARD_TESTS_OCTETS = 10 * 1024 * 1024;
+
+/**
+ * Prépare le dashboard de tests de forge-tests pour le rapport. `sortie` : chemin du rapport rendu (sert au lien relatif).
+ * Rend { nom, octets, sha256, mode: 'embarque', gzip_base64 } ou { nom, octets, sha256, mode: 'lien', lien, charge_octets, plafond }.
+ * Lève une erreur (message en français) si le fichier est absent ou n'est pas une page HTML.
+ */
+export function preparerDashboardTests(fichier, { sortie, plafond = PLAFOND_DASHBOARD_TESTS_OCTETS } = {}) {
+  const abs = path.resolve(fichier);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new Error(`rapport de tests introuvable : ${abs}`);
+  if (!/\.html?$/i.test(abs)) throw new Error(`rapport de tests : une page .html est attendue, reçu ${path.basename(abs)}`);
+  const octets = fs.readFileSync(abs);
+  if (!/<html[\s>]/i.test(octets.subarray(0, 8192).toString('utf8'))) throw new Error(`rapport de tests : ${path.basename(abs)} ne porte pas de balise <html> dans ses 8 premiers Ko`);
+  const gz = zlib.gzipSync(octets, { level: 9 });
+  gz[9] = 0xff;
+  const charge = gz.toString('base64');
+  // Octets bruts, sans normalisation des fins de ligne : ceux que forge-tests a écrits et que le téléchargement rend (EMPREINTES.md).
+  const base = { nom: path.basename(abs), octets: octets.length, sha256: crypto.createHash('sha256').update(octets).digest('hex') }; // empreinte-brute-ok
+  if (charge.length <= plafond) return { ...base, mode: 'embarque', gzip_base64: charge };
+  const lien = sortie ? path.relative(path.dirname(path.resolve(sortie)), abs).split(path.sep).join('/') : base.nom;
+  return { ...base, mode: 'lien', lien, charge_octets: charge.length, plafond };
+}
+
+const mo = (n, lang) => { const v = (n / 1048576).toFixed(1); return `${lang === 'en' ? v : v.replace('.', ',')} ${lang === 'en' ? 'MB' : 'Mo'}`; };
+
+/** Le bloc de l'onglet Tests qui porte le dashboard (embarqué ou lié). Le script est autonome : il ne touche que ses éléments. */
+function blocDashboardTests(dt, F, lang) {
+  const T = F.dt;
+  const source = `<p class="dt-source">${esc(T.source)} · <code>${esc(dt.nom)}</code> · ${esc(mo(dt.octets, lang))} · ${esc(T.empreinte)} <code title="${esc(dt.sha256)}">${esc(dt.sha256.slice(0, 16))}…</code></p>`;
+  if (dt.mode !== 'embarque') {
+    const href = dt.lien.split('/').map(encodeURIComponent).join('/');
+    return `<div class="dt-bloc" id="dashboardTests" data-dt-mode="lien">
+      <div class="lire" data-mesure-lecture><h3 id="dt-titre">${esc(T.titre)}</h3>${source}<p>${esc(fmt(T.lie, mo(dt.charge_octets, lang), mo(dt.plafond, lang)))}</p></div>
+      <div class="dt-actions"><a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${esc(T.ouvrir_lien)}</a></div></div>`;
+  }
+  const messages = { afficher: T.afficher, masquer: T.masquer, chargement: T.chargement, pret: T.pret, erreur: T.erreur, ancien: T.ancien };
+  const script = `(function () {
+  var M = ${json(messages)}, texte = null, url = null;
+  function el(id) { return document.getElementById(id); }
+  function etat(m) { var e = el('dt-etat'); if (e) e.textContent = m; }
+  function lire() {
+    if (texte !== null) return Promise.resolve(texte);
+    if (typeof DecompressionStream !== 'function') return Promise.reject(new Error(M.ancien));
+    etat(M.chargement);
+    var d = JSON.parse(el('dashboard-tests-donnees').textContent), bin = atob(d.gzip_base64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function (t) { texte = t; return t; });
+  }
+  function adresse() { return lire().then(function (t) { if (!url) url = URL.createObjectURL(new Blob([t], { type: 'text/html;charset=utf-8' })); return url; }); }
+  function echec(e) { etat(M.erreur.split('%1').join(e && e.message ? e.message : String(e))); }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest('[data-dt]') : null;
+    if (!b) return;
+    var geste = b.getAttribute('data-dt');
+    if (geste === 'afficher') {
+      var cadre = el('dt-cadre'), ouvert = b.getAttribute('aria-expanded') === 'true';
+      if (ouvert) { cadre.hidden = true; b.setAttribute('aria-expanded', 'false'); b.textContent = M.afficher; return; }
+      lire().then(function (t) { if (!cadre.srcdoc) cadre.srcdoc = t; cadre.hidden = false; b.setAttribute('aria-expanded', 'true'); b.textContent = M.masquer; etat(M.pret); }, echec);
+    } else if (geste === 'ouvrir') {
+      var w = window.open('', '_blank');
+      adresse().then(function (u) { if (w) w.location.replace(u); else window.open(u, '_blank'); etat(M.pret); }, function (e) { if (w) w.close(); echec(e); });
+    } else if (geste === 'telecharger') {
+      adresse().then(function (u) { var a = document.createElement('a'); a.href = u; a.download = b.getAttribute('data-dt-nom') || 'dashboard-tests.html'; document.body.appendChild(a); a.click(); a.remove(); etat(M.pret); }, echec);
+    }
+  });
+})();`.replace(/<\/script/gi, '<\\/script');
+  return `<div class="dt-bloc" id="dashboardTests" data-dt-mode="embarque">
+      <div class="lire" data-mesure-lecture><h3 id="dt-titre">${esc(T.titre)}</h3>${source}<p>${esc(T.embarque)}</p></div>
+      <div class="dt-actions">
+        <button class="btn" type="button" data-dt="afficher" aria-expanded="false" aria-controls="dt-cadre">${esc(T.afficher)}</button>
+        <button class="btn" type="button" data-dt="ouvrir">${esc(T.ouvrir)}</button>
+        <button class="btn" type="button" data-dt="telecharger" data-dt-nom="${esc(dt.nom)}">${esc(T.telecharger)}</button>
+      </div>
+      <p class="dt-etat" id="dt-etat" role="status" aria-live="polite"></p>
+      <noscript><p class="dt-etat">${esc(T.sans_script)}</p></noscript>
+      <iframe class="dt-cadre" id="dt-cadre" title="${esc(T.cadre)}" sandbox="allow-scripts" hidden></iframe>
+      <script type="application/json" id="dashboard-tests-donnees">${json({ nom: dt.nom, octets: dt.octets, sha256: dt.sha256, gzip_base64: dt.gzip_base64 })}</script>
+      <script>${script}</script>
+    </div>`;
+}
+
+/** Styles du bloc : jetons du thème seulement (la parité sombre et oracle-tokens les lisent). */
+const DT_CSS = `.dt-bloc{margin:0 0 1.5rem;padding:1rem 1.25rem;border:1px solid var(--r-voile);border-radius:8px;background:var(--r-surface)}
+.dt-bloc h3{margin:0 0 .5rem}
+.dt-source{font-size:.85rem;color:var(--r-encre-2);overflow-wrap:anywhere}
+.dt-source code{font-family:var(--r-mono)}
+.dt-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin:.75rem 0 .25rem}
+.dt-actions a.btn{text-decoration:none}
+.dt-etat{min-height:1.2em;margin:.25rem 0 0;font-size:.85rem;color:var(--r-encre-2)}
+.dt-cadre{display:block;width:100%;height:80vh;margin-top:.75rem;border:1px solid var(--r-voile);border-radius:6px;background:var(--r-surface)}
+.dt-cadre[hidden]{display:none}
+@media print{.dt-actions,.dt-cadre,.dt-etat{display:none!important}}`;
 
 /**
  * TF-2262 (RT-53, Produit-84) — les 6 cartes de synthèse que DÉCLARE la forme POC-to-Prod, dans l'ordre du modèle. Une carte
@@ -257,7 +371,16 @@ const FIXES = {
     kpi_gate: ['Statut gate 1b', 'Verdict de la porte décisionnelle pour ce périmètre.', 'Calculé : %1 — lecture du verdict et de sa règle en vue Méthode et lecture.'],
     radar_q: 'Comment la maturité se répartit-elle entre les familles de dimensions ?', radar_note: 'Moyenne des scores des dimensions notées de chaque famille, sur 5.',
     chemins_titre: 'Par où commencer, selon qui vous êtes',
-    nav: 'Sommaire', ecarts_lien: "Ce que ce rapport ne dit pas", meta_dim: '%1 dim.', meta_regles: '%1 règles', meta_actions: '%1 actions', meta_lignes: '%1 lignes', meta_methode: 'barèmes',
+    nav: 'Sommaire', ecarts_lien: "Ce que ce rapport ne dit pas", meta_dim: '%1 dim.', meta_regles: '%1 règles', meta_actions: '%1 actions', meta_lignes: '%1 lignes', meta_methode: 'barèmes', meta_dashboard: 'rapport détaillé',
+    dt: {
+      titre: 'Rapport de tests détaillé', source: 'Produit par forge-tests', empreinte: 'empreinte SHA-256',
+      embarque: "Le rapport de tests complet, test par test, est embarqué dans ce fichier : il s'ouvre depuis ce rapport, sans autre fichier.",
+      lie: "Le rapport de tests complet pèse %1 une fois compressé, au-delà du plafond d'embarquement (%2) : ce rapport le lie, et le fichier doit voyager dans le même dossier que lui.",
+      afficher: 'Afficher ici', masquer: 'Masquer', ouvrir: 'Ouvrir dans un nouvel onglet', telecharger: 'Télécharger', ouvrir_lien: 'Ouvrir le rapport de tests',
+      cadre: 'Rapport de tests détaillé, embarqué', chargement: 'Décompression du rapport de tests…', pret: 'Rapport de tests prêt.',
+      erreur: 'Le rapport de tests embarqué ne s’ouvre pas : %1', ancien: 'Ce navigateur ne sait pas décompresser le rapport embarqué : ouvrez ce rapport dans une version récente de Chrome, Edge, Firefox ou Safari.',
+      sans_script: 'Le rapport de tests embarqué s’ouvre avec JavaScript activé.',
+    },
     vues: {
       'v-dimensions': ["Rapport d'audit", "Ce que cette vue vous apprend : pour chaque famille et chaque dimension, le score, la synthèse de l'audit, la matrice de traçabilité (règles, constats, actions) et le plan d'action de la dimension."],
       'v-reprise': ['Reprise applicative', "Ce que cette vue vous apprend : les informations attendues par l'équipe d'exploitation, chacune avec son statut."],
@@ -279,6 +402,7 @@ const FIXES = {
       ['Toutes les règles', 'regles[] et métadonnées du référentiel fusionné du tenant (titre, dimension, criticité, enforcement)'],
       ['Schéma d’architecture', 'architecture (bandes, nodes, edges), tracé par ports et voies propres'], ['Schéma de base de données et dictionnaire', 'db_schema (canevas vendoré, TF-0940)'],
       ['Reprise applicative', 'reprise[] (label, value, status) ; identification : projet, date, auditeur'], ['Tests, analyses, composants', 'tests[], analyses[], composants[] tels quels'],
+      ['Rapport de tests détaillé', 'option --dashboard-tests de build-rapport : dashboard HTML de forge-tests, embarqué compressé, ou lié au-delà du plafond'],
       ['Note pour l’autorité de décision', 'dimensions[].note_da ou note_da_bullets ; absente des données : bloc non rendu'],
     ],
     ecarts_titre: "Ce que ce rapport ne dit pas — manifeste d'écarts", ecarts_apprend: "Ce chapitre liste les absences déclarées : ce qu'aucune donnée ne couvre dans ce rapport, pour que rien ne se devine en silence.",
@@ -299,6 +423,8 @@ const FIXES = {
       note: "Aucune note pour l'autorité de décision par dimension dans les données : ce bloc de la forme n'est pas rendu.",
       familles: 'Les introductions de famille sont calculées depuis les scores, refus, règles et constats : le référentiel ne porte aucune description de famille.',
       reprise_plate: 'La reprise applicative arrive en liste plate : la forme la rend en un groupe, sans rattachement par famille (aucune source de rattachement dans les données).',
+      dt_absent: "Rapport de tests détaillé de forge-tests non joint (option --dashboard-tests de build-rapport) : l'onglet Tests ne montre que les lignes déclarées dans tests[], sans le détail test par test.",
+      dt_lie: 'Rapport de tests détaillé lié, non embarqué (%1, %2 compressé, au-delà du plafond de %3) : le fichier « %4 » doit voyager à côté de ce rapport, sinon le lien de l’onglet Tests ne mène nulle part.',
     },
     pied: { projet: 'Projet', audit: 'Audit', audit_v: 'gate 1b · référentiel AuditCore %1', rapport: 'Version rapport', referentiel: 'Référentiel', referentiel_v: '%1 dimensions · %2 familles · %3 règles instruites', auditeur: 'Auditeur', llm: "Moteur d'audit (LLM)", prononce: 'Verdict prononcé par' },
   },
@@ -312,7 +438,16 @@ const FIXES = {
     kpi_gate: ['Gate 1b status', 'Verdict of the decision gate for this scope.', 'Computed: %1 — reading of the verdict and its rule in the Method & reading view.'],
     radar_q: 'How is maturity spread across the families of dimensions?', radar_note: 'Average score of the scored dimensions of each family, out of 5.',
     chemins_titre: 'Where to start, depending on who you are',
-    nav: 'Contents', ecarts_lien: 'What this report does not say', meta_dim: '%1 dim.', meta_regles: '%1 rules', meta_actions: '%1 actions', meta_lignes: '%1 rows', meta_methode: 'scales',
+    nav: 'Contents', ecarts_lien: 'What this report does not say', meta_dim: '%1 dim.', meta_regles: '%1 rules', meta_actions: '%1 actions', meta_lignes: '%1 rows', meta_methode: 'scales', meta_dashboard: 'detailed report',
+    dt: {
+      titre: 'Detailed test report', source: 'Produced by forge-tests', empreinte: 'SHA-256 fingerprint',
+      embarque: 'The full test report, test by test, is embedded in this file: it opens from this report, with no other file.',
+      lie: 'The full test report weighs %1 once compressed, above the embedding ceiling (%2): this report links to it, and the file must travel in the same folder.',
+      afficher: 'Show here', masquer: 'Hide', ouvrir: 'Open in a new tab', telecharger: 'Download', ouvrir_lien: 'Open the test report',
+      cadre: 'Detailed test report, embedded', chargement: 'Decompressing the test report…', pret: 'Test report ready.',
+      erreur: 'The embedded test report does not open: %1', ancien: 'This browser cannot decompress the embedded report: open this report in a recent version of Chrome, Edge, Firefox or Safari.',
+      sans_script: 'The embedded test report opens with JavaScript enabled.',
+    },
     vues: {
       'v-dimensions': ['Audit report', 'What this view tells you: for every family and dimension, the score, the audit summary, the traceability matrix (rules, findings, actions) and the dimension action plan.'],
       'v-reprise': ['Handover', 'What this view tells you: the information expected by the operations team, each with its status.'],
@@ -334,6 +469,7 @@ const FIXES = {
       ['All rules', 'regles[] and metadata of the tenant merged baseline (title, dimension, criticality, enforcement)'],
       ['Architecture diagram', 'architecture (bandes, nodes, edges), routed with own ports and lanes'], ['Database schema and dictionary', 'db_schema (vendored canvas, TF-0940)'],
       ['Handover', 'reprise[] (label, value, status); identification: projet, date, auditeur'], ['Tests, analyses, components', 'tests[], analyses[], composants[] as given'],
+      ['Detailed test report', 'build-rapport --dashboard-tests option: forge-tests HTML dashboard, embedded compressed, or linked above the ceiling'],
       ['Note for the decision authority', 'dimensions[].note_da or note_da_bullets; absent from the data: block not rendered'],
     ],
     ecarts_titre: 'What this report does not say — gap manifest', ecarts_apprend: 'This chapter lists the declared gaps: what no data covers in this report, so nothing is left to guess in silence.',
@@ -354,6 +490,8 @@ const FIXES = {
       note: 'No note for the decision authority per dimension in the data: this block of the form is not rendered.',
       familles: 'Family introductions are computed from scores, refusals, rules and findings: the baseline carries no family description.',
       reprise_plate: 'The handover comes as a flat list: the form renders it as one group, with no family attachment (no attachment source in the data).',
+      dt_absent: 'Detailed forge-tests report not attached (build-rapport --dashboard-tests option): the Tests tab only shows the rows declared in tests[], without the test-by-test detail.',
+      dt_lie: 'Detailed test report linked, not embedded (%1, %2 compressed, above the %3 ceiling): the file "%4" must travel next to this report, otherwise the link in the Tests tab leads nowhere.',
     },
     pied: { projet: 'Project', audit: 'Audit', audit_v: 'gate 1b · AuditCore baseline %1', rapport: 'Report version', referentiel: 'Baseline', referentiel_v: '%1 dimensions · %2 families · %3 rules assessed', auditeur: 'Auditor', llm: 'Audit engine (LLM)', prononce: 'Verdict pronounced by' },
   },
@@ -446,7 +584,7 @@ export function calculs(data, dims) {
  * Les données de la forme, construites depuis rapport-data.json : FAMILIES, ORDERED_DOMAINS, DOMAINS, ADRS, ADR_RESP,
  * REPRISE, TESTS, ANALYSES, COMPOSANTS, DICTIONNAIRE, ARCHITECTURE_DATA, DB_SCHEMA_DATA — et la liste des écarts.
  */
-export function construireDonnees(data, { dimensions, families, lang = 'fr' }) {
+export function construireDonnees(data, { dimensions, families, lang = 'fr', dashboardTests = null }) {
   const F = FIXES[lang] ?? FIXES.fr;
   const dims = dimensions ?? [];
   const fams = (families ?? []).filter((f) => dims.some((d) => d.family === f.key));
@@ -568,7 +706,10 @@ export function construireDonnees(data, { dimensions, families, lang = 'fr' }) {
   const planIncomplet = c.plan.filter((a) => /\{\{/.test(`${a.action} ${a.verification}`));
   if (!(data.architecture?.nodes ?? []).length) ecarts.push(F.ec.architecture);
   if (!(db?.tables ?? []).length) ecarts.push(fmt(F.ec.bdd, DIMENSION_SCHEMA_BDD));
-  if (![data.tests, data.analyses, data.composants].some((x) => (x ?? []).length)) ecarts.push(F.ec.donnees);
+  if (![data.tests, data.analyses, data.composants].some((x) => (x ?? []).length) && !dashboardTests) ecarts.push(F.ec.donnees);
+  // TF-2925 : le rapport de tests détaillé absent ou seulement lié se DIT ; embarqué, il n'est pas un écart.
+  if (!dashboardTests) ecarts.push(F.ec.dt_absent);
+  else if (dashboardTests.mode !== 'embarque') ecarts.push(fmt(F.ec.dt_lie, mo(dashboardTests.octets, lang), mo(dashboardTests.charge_octets, lang), mo(dashboardTests.plafond, lang), dashboardTests.nom));
   if (!(data.reprise ?? []).length) ecarts.push(F.ec.reprise);
   else if (!groupesNommes.length) ecarts.push(F.ec.reprise_plate);
   if (!constats.length) ecarts.push(F.ec.constats);
@@ -666,13 +807,13 @@ const radarSvg = (famAvg, titre) => {
  * Rend le rapport HTML de la forme POC-to-Prod. `opts` : { tenant, dimensions, families, themeCss, coreVersion, lang }.
  * Rend { html, donnees } — `donnees` sert aux tests et à la porte.
  */
-export function rendreRapportPocToProd(data, { tenant, dimensions, families, themeCss = '', coreVersion = '', lang = 'fr' } = {}) {
+export function rendreRapportPocToProd(data, { tenant, dimensions, families, themeCss = '', coreVersion = '', lang = 'fr', dashboardTests = null } = {}) {
   const L = STR[lang] ?? STR.fr;
   const Rz = RES[lang] ?? RES.fr;
   const F = FIXES[lang] ?? FIXES.fr;
   const I18N = LIBELLES[lang] ?? LIBELLES.fr;
   const dims = dimensions ?? [];
-  const D = construireDonnees(data, { dimensions: dims, families, lang });
+  const D = construireDonnees(data, { dimensions: dims, families, lang, dashboardTests });
   const { c } = D;
   const projet = data.projet?.nom ?? data.titre ?? '';
   const refDatee = `${data.date ?? ''}${data.indice ?? ''}`.trim();
@@ -689,7 +830,12 @@ export function rendreRapportPocToProd(data, { tenant, dimensions, families, the
   if (D.REPRISE.groupes.length && (data.reprise ?? []).length) VUES.push({ id: 'v-reprise', mode: 'reprise', meta: fmt(F.meta_lignes, (data.reprise ?? []).length) });
   if (D.ADRS.length) VUES.push({ id: 'v-regles', mode: 'adr', meta: fmt(F.meta_regles, D.ADRS.length) });
   if (c.plan.length) VUES.push({ id: 'v-plan', mode: 'remediation', meta: fmt(F.meta_actions, c.plan.length) });
-  for (const k of ['tests', 'analyses', 'composants']) if (D[k.toUpperCase()].length) VUES.push({ id: `v-${k}`, mode: k, meta: fmt(F.meta_lignes, D[k.toUpperCase()].length) });
+  for (const k of ['tests', 'analyses', 'composants']) {
+    const n = D[k.toUpperCase()].length;
+    // TF-2925 : l'onglet Tests existe aussi quand seul le rapport de tests détaillé est joint.
+    if (n) VUES.push({ id: `v-${k}`, mode: k, meta: fmt(F.meta_lignes, n) });
+    else if (k === 'tests' && dashboardTests) VUES.push({ id: 'v-tests', mode: 'tests', meta: F.meta_dashboard });
+  }
   VUES.push({ id: 'v-methode', mode: 'methode', meta: F.meta_methode });
 
   // Faits d'auto-test (même forme que le rendu par vues : les bancs les lisent) et plan embarqué.
@@ -750,7 +896,7 @@ export function rendreRapportPocToProd(data, { tenant, dimensions, families, the
     'v-reprise': `<div id="reprisePanel">${VUES.some((v) => v.id === 'v-reprise') ? appel('htmlVueReprise()') : ''}</div>`,
     'v-regles': `<div id="adrPanel">${D.ADRS.length ? appel('htmlVueRegles()') : ''}</div>`,
     'v-plan': `<div id="remediationPanel">${c.plan.length ? appel('htmlVuePlan()') : ''}</div>`,
-    'v-tests': `<div id="testsPanel">${D.TESTS.length ? appel("htmlVueAnnexe('tests')") : ''}</div>`,
+    'v-tests': `${dashboardTests ? blocDashboardTests(dashboardTests, F, lang) : ''}<div id="testsPanel">${D.TESTS.length ? appel("htmlVueAnnexe('tests')") : ''}</div>`,
     'v-analyses': `<div id="analysesPanel">${D.ANALYSES.length ? appel("htmlVueAnnexe('analyses')") : ''}</div>`,
     'v-composants': `<div id="composantsPanel">${D.COMPOSANTS.length ? appel("htmlVueAnnexe('composants')") : ''}</div>`,
   };
@@ -854,7 +1000,7 @@ export function rendreRapportPocToProd(data, { tenant, dimensions, families, the
 
   const accent = (/--accent:\s*([^;]+);/.exec(themeCss) || [])[1]?.trim() || '#2563eb';
   const cssFamilles = ':root{' + D.FAMILIES.map((f, i) => `--fam-${f.key}:var(--famille-${f.key},var(${PALETTE_FAMILLES[i % PALETTE_FAMILLES.length]}));--fam-${f.key}-fill:color-mix(in srgb,var(--fam-${f.key}) 8%,var(--r-surface));`).join('') + '}';
-  const cssAnnexes = `${SCHEMA_CSS}\n${adapterCanevasCss(CANEVAS_CSS)}`;
+  const cssAnnexes = `${SCHEMA_CSS}\n${adapterCanevasCss(CANEVAS_CSS)}${dashboardTests ? `\n${DT_CSS}` : ''}`;
   const sombre = cssSombre(themeCss);
   const styleGabarit = /<style>([\s\S]*?)<\/style>/.exec(GABARIT.texte)?.[1] ?? '';
   const parite = pariteSombre(`${styleGabarit}\n${cssFamilles}\n${cssAnnexes}`, new Set(jetonsDuTheme(themeCss).map(([k]) => k)));

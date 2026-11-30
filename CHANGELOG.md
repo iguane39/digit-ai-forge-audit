@@ -6,6 +6,23 @@ sources mis à jour.
 
 ## [Non publié]
 
+### Ajouté
+- **L'onglet Tests du rapport d'audit embarque le rapport de tests détaillé de forge-tests** (30/11/2026, TF-2925, décision
+  du porteur « A1 ») — forge-tests produit un « Dashboard tests » HTML autonome (`--livrables`) qui donne le résultat et la
+  raison de chaque test ; l'onglet Tests ne montrait qu'un tableau d'une ligne par suite (`tests[]`), et aucun outil de
+  `tools/` ne lisait ni ne liait ce dashboard. `build-rapport --dashboard-tests <fichier.html>` le joint : compressé (gzip
+  niveau 9, octet système de l'en-tête fixé à 0xff pour un rendu identique sous Windows et Linux) et encodé en base64 dans un
+  bloc `dashboard-tests-donnees` ; le lecteur l'affiche dans un cadre isolé (`sandbox="allow-scripts"`), l'ouvre dans un
+  nouvel onglet ou le télécharge, sans autre fichier. Mesuré sur un dashboard réel de 22 935 350 octets : 761 632 octets
+  embarqués, rapport de 1 154 593 octets ; essai Chromium par Playwright : affichage, ouverture et téléchargement rendent la
+  page, et le fichier téléchargé a la même empreinte SHA-256 que la source. Au-delà de 10 Mo embarqués
+  (`PLAFOND_DASHBOARD_TESTS_OCTETS`), le rapport LIE le fichier (chemin relatif au rendu) et le manifeste d'écarts dit qu'il
+  doit voyager à côté ; sans l'option, le manifeste déclare le rapport de tests non joint. L'onglet Tests existe aussi
+  quand seul le dashboard est joint. Refus en sortie 2 : fichier absent, page sans `<html>`, forme `vues`. Empreinte déclarée
+  au registre des empreintes du pilot. Banc `tests/oracles/rapport-dashboard-tests.test.mjs` (7 cas), fixture synthétique
+  `tests/fixtures/dashboard-tests-exemple.html`, et un troisième rendu de CI jugé par `verifier-rapport-html`. Non fait : le
+  rendu autonome du kit (`build-rapport-standalone.mjs`) n'a pas l'option ; Firefox et Safari ne sont pas essayés.
+
 ### Corrigé
 - **Les canevas Markdown de fiche et de banc de preuves ne portent plus de trou que FS1 ne lit pas** (16/11/2026, TF-2592,
   récidive de TF-2582) — FS1 ne lit que les `{{…}}` de 80 caractères au plus ; TF-2582 avait ramené le trou du squelette HTML

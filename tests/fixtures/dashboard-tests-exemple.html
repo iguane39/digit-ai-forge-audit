@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Produit fictif - Dashboard tests - 20261130a</title>
+<style>:root{--fond:#ffffff;--encre:#1f2328;--police:system-ui,sans-serif;--marge:2rem}
+body{font-family:var(--police);margin:var(--marge);background:var(--fond);color:var(--encre)}.onglet[hidden]{display:none}</style>
+</head>
+<body>
+<!-- Fixture synthétique de TF-2925 : la forme d'un « Dashboard tests » de forge-tests (six onglets, un script en ligne),
+     sans aucune donnée de produit réel. Les caractères accentués et la fermeture de script dans une chaîne JS
+     éprouvent l'aller-retour de l'embarquement, octet pour octet. -->
+<h1>Dashboard tests — produit fictif</h1>
+<nav><button data-o="synthese">Synthèse</button><button data-o="echecs">Échecs</button></nav>
+<section class="onglet" id="synthese"><p data-total="passes">41</p><p data-total="echecs">2</p></section>
+<section class="onglet" id="echecs" hidden><ul><li>F1-0001-1 · parcours de connexion · délai dépassé de 1 200 ms</li><li>T2-0002-1 · table commandes · contrainte d’unicité absente</li></ul></section>
+<script>
+var piege = "</script" + ">";
+document.addEventListener('click', function (e) {
+  var o = e.target.getAttribute && e.target.getAttribute('data-o'); if (!o) return;
+  document.querySelectorAll('.onglet').forEach(function (s) { s.hidden = s.id !== o; });
+});
+</script>
+</body>
+</html>

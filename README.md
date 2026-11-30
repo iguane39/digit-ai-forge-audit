@@ -137,6 +137,11 @@ node tools/build-rapport.mjs <rapport-data.json> --tenant config/tenants/exemple
 #   DÉPÔT DANS output/ DU PRODUIT (TF-2261) : `--copie-output <dossier>` (output/05-audits/ du produit) dépose le rendu et ses
 #   compagnons et range l'indice précédent sous old/ ; contrôle d'un output/ en retard :
 #   node tools/copie-output.mjs --verifier <dossier-du-rendu> <output-du-produit>   (exit 0 à jour · 1 en retard · 2 usage)
+#   RAPPORT DE TESTS DÉTAILLÉ (TF-2925) : `--dashboard-tests <Dashboard tests de forge-tests .html>` (produit par
+#   forge-tests --livrables) l'embarque compressé dans l'onglet Tests : le lecteur l'affiche dans le rapport, l'ouvre dans un
+#   nouvel onglet ou le télécharge, sans autre fichier (mesuré : 22 935 350 octets → 761 632 embarqués). Au-delà de 10 Mo compressés, le
+#   rapport le LIE (chemin relatif au rendu) et le manifeste d'écarts dit que le fichier doit voyager à côté ; sans l'option,
+#   le manifeste déclare le rapport de tests non joint. Forme `vues` : option refusée (sortie 2).
 #   --kind compliance : la part du PROJET AUDITÉ (contraintes fusionnées, banc, vérificateur AUTONOME,
 #                       fiche sécurité, thème) · --kind audit : la part de l'équipe qui conduit l'audit
 #   indice de version auto (a, b, c… par jour) · zip natif sans dépendance (tools/ziplib.mjs)
