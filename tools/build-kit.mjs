@@ -157,29 +157,36 @@ const cIndex = Object.fromEntries(loadJson(path.join(tmp, 'merged.json')).constr
 const rapportStandalone = [
   '#!/usr/bin/env node',
   `// Rendu de rapport AUTONOME — généré par AuditCore build-kit pour « ${tenant} » (core ${cfg.core_version}).`,
-  '// Usage: node build-rapport-standalone.mjs <rapport-data.json> [--out <fichier.html>]',
+  '// Usage: node build-rapport-standalone.mjs <rapport-data.json> [--out <fichier.html>] [--dashboard-tests <dashboard.html>]',
   '// Gate machine AVANT diffusion : node verifier-rapport-standalone.mjs <rapport-data.json>',
   ...empaquete.importsNode,
   // TF-2169 : le gabarit HTML de la forme POC-to-Prod et le bloc de cohérence du plan, lus dans le dépôt À LA FABRICATION.
   `const GABARIT_EMBARQUE=${JSON.stringify(lireGabarit().texte)};`,
   `const MOTEUR_EMBARQUE=${JSON.stringify(coherenceJs() + 'function auditSelfTest(')};`,
   ...empaquete.blocs,
-  'const { rendreRapportPocToProd } = __m_rapport_poc_to_prod;',
+  'const { rendreRapportPocToProd, preparerDashboardTests } = __m_rapport_poc_to_prod;',
   `const TENANT=${JSON.stringify(tenant)}, CORE=${JSON.stringify(String(cfg.core_version))}, SHORT=${JSON.stringify(cfg.tenant.short_code)};`,
   `const DIMS=${JSON.stringify(bakedDims)}, FAMS=${JSON.stringify(bakedFams)}, LANG=${JSON.stringify(kitLang)};`,
   `const THEME=${JSON.stringify(themeCssKit)};`,
   `const CIDX=${JSON.stringify(cIndex)};`,
+  "const USAGE='Usage: node build-rapport-standalone.mjs <rapport-data.json> [--out <fichier.html>] [--dashboard-tests <dashboard.html>]';",
   "const file=process.argv[2];",
-  "if(!file){console.error('Usage: node build-rapport-standalone.mjs <rapport-data.json> [--out <fichier.html>]');process.exit(2);}",
-  "const data=JSON.parse(fs.readFileSync(file,'utf-8')); data._constraints_index=CIDX; data._short_code=SHORT;",
-  'const html=rendreRapportPocToProd(data,{tenant:TENANT,dimensions:DIMS,families:FAMS,themeCss:THEME,coreVersion:CORE,lang:LANG}).html;',
+  "if(!file){console.error(USAGE);process.exit(2);}",
   // TF-2131 : la valeur de --out est un fichier, jamais une autre option (`--out --dry-run` écrivait un fichier nommé
   // « --dry-run »). Règle de `valeurFichierOuUsage` (tools/lib.mjs) recopiée dans l'autonome : le kit est autoportant.
-  "const oi=process.argv.indexOf('--out'); const ov=oi>-1?process.argv[oi+1]:undefined;",
-  "if(oi>-1&&(ov===undefined||ov.startsWith('-'))){console.error(ov===undefined?'Option --out sans valeur : un fichier est attendu.':'Option --out : « '+ov+' » refusé comme fichier, un argument qui commence par « - » est une option, pas un fichier.');console.error('Usage: node build-rapport-standalone.mjs <rapport-data.json> [--out <fichier.html>]');process.exit(2);}",
-  "const out=oi>-1?ov:'rapport-audit.html';",
+  // TF-2925 : même règle pour --dashboard-tests, le « Dashboard tests » de forge-tests embarqué dans l'onglet Tests.
+  "const valeur=(opt)=>{const i=process.argv.indexOf(opt);if(i===-1)return undefined;const v=process.argv[i+1];if(v===undefined||v.startsWith('-')){console.error(v===undefined?'Option '+opt+' sans valeur : un fichier est attendu.':'Option '+opt+' : « '+v+' » refusé comme fichier, un argument qui commence par « - » est une option, pas un fichier.');console.error(USAGE);process.exit(2);}return v;};",
+  "const ov=valeur('--out'), dv=valeur('--dashboard-tests');",
+  "const out=ov!==undefined?ov:'rapport-audit.html';",
+  "let dashboardTests=null;",
+  "if(dv!==undefined){try{dashboardTests=preparerDashboardTests(dv,{sortie:out});}catch(e){console.error('ERREUR --dashboard-tests : '+e.message);process.exit(2);}}",
+  "const data=JSON.parse(fs.readFileSync(file,'utf-8')); data._constraints_index=CIDX; data._short_code=SHORT;",
+  'const html=rendreRapportPocToProd(data,{tenant:TENANT,dimensions:DIMS,families:FAMS,themeCss:THEME,coreVersion:CORE,lang:LANG,dashboardTests}).html;',
   "fs.writeFileSync(out,html,'utf-8');",
   "console.log('✔ rapport rendu → '+out+' — gate machine : node verifier-rapport-standalone.mjs '+file);",
+  "if(dashboardTests&&dashboardTests.mode==='embarque')console.log('✔ rapport de tests détaillé embarqué : '+dashboardTests.nom+' ('+Math.round(dashboardTests.octets/1024)+' Ko, '+Math.round(dashboardTests.gzip_base64.length/1024)+' Ko embarqués)');",
+  "else if(dashboardTests)console.log('⚠ rapport de tests détaillé LIÉ, non embarqué (au-delà du plafond) : « '+dashboardTests.nom+' » doit voyager à côté du rapport (lien '+dashboardTests.lien+')');",
+  "else console.log('⚠ rapport de tests détaillé non joint (--dashboard-tests <Dashboard tests de forge-tests>) : déclaré au manifeste d\\'écarts');",
 ].join('\n');
 
 // ── 3bis. Skill de conformité (M8) — template substitué avec les valeurs tenant

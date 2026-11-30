@@ -7,6 +7,12 @@ sources mis à jour.
 ## [Non publié]
 
 ### Ajouté
+- **Le rendu autonome du kit d'audit porte aussi `--dashboard-tests`** (30/11/2026, TF-2925, décision du porteur « A2 ») —
+  `build-rapport-standalone.mjs`, fabriqué par `tools/build-kit.mjs`, lit l'option avec la même règle que `--out` (une
+  option n'est jamais la valeur d'une autre : sortie 2), prépare le dashboard par la même fonction `preparerDashboardTests`
+  embarquée dans le kit, et rend octet pour octet le rapport de `build-rapport --dashboard-tests`. Fichier absent ou option
+  sans valeur : sortie 2, rien d'écrit. Sans l'option, il dit que le rapport de tests n'est pas joint. Un cas de plus dans
+  `tests/oracles/kit-rapport-autonome.test.mjs`, rouge sur l'autonome d'avant (l'option y était ignorée), vert sur le nouveau.
 - **L'onglet Tests du rapport d'audit embarque le rapport de tests détaillé de forge-tests** (30/11/2026, TF-2925, décision
   du porteur « A1 ») — forge-tests produit un « Dashboard tests » HTML autonome (`--livrables`) qui donne le résultat et la
   raison de chaque test ; l'onglet Tests ne montrait qu'un tableau d'une ligne par suite (`tests[]`), et aucun outil de
@@ -20,8 +26,8 @@ sources mis à jour.
   doit voyager à côté ; sans l'option, le manifeste déclare le rapport de tests non joint. L'onglet Tests existe aussi
   quand seul le dashboard est joint. Refus en sortie 2 : fichier absent, page sans `<html>`, forme `vues`. Empreinte déclarée
   au registre des empreintes du pilot. Banc `tests/oracles/rapport-dashboard-tests.test.mjs` (7 cas), fixture synthétique
-  `tests/fixtures/dashboard-tests-exemple.html`, et un troisième rendu de CI jugé par `verifier-rapport-html`. Non fait : le
-  rendu autonome du kit (`build-rapport-standalone.mjs`) n'a pas l'option ; Firefox et Safari ne sont pas essayés.
+  `tests/fixtures/dashboard-tests-exemple.html`, et un troisième rendu de CI jugé par `verifier-rapport-html`. Non fait dans
+  cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
 - **Les canevas Markdown de fiche et de banc de preuves ne portent plus de trou que FS1 ne lit pas** (16/11/2026, TF-2592,

@@ -143,3 +143,33 @@ test('TF-2169 — fixture ROUGE : un schéma qui perd son marqueur est refusé p
   assert.equal(vert.html.status, 0, vert.html.stdout + vert.html.stderr);
   assert.equal(vert.forme.status, 0, vert.forme.stdout + vert.forme.stderr);
 });
+
+// TF-2925 (décision du porteur « A2 » du 30/11/2026) — l'autonome du kit porte aussi `--dashboard-tests` : extrait seul,
+// il embarque le « Dashboard tests » de forge-tests et rend, octet pour octet, le rapport de `build-rapport` avec la même
+// option ; un fichier absent et une option sans valeur sont refusés (sortie 2, rien d'écrit).
+test('TF-2925 — l\'autonome du kit embarque le rapport de tests détaillé comme build-rapport, et refuse un fichier absent', () => {
+  const DASHBOARD = path.join(RACINE, 'tests', 'fixtures', 'dashboard-tests-exemple.html');
+  const { script, seul } = autonomeSeul(TENANT_FR, 'dashboard');
+  const autonome = path.join(seul, 'rapport-dashboard.html');
+  const a = node([script, RICHE, '--out', autonome, '--dashboard-tests', DASHBOARD], seul);
+  assert.equal(a.status, 0, `l'autonome refuse --dashboard-tests (exit ${a.status}) : ${a.stderr.slice(0, 400)}`);
+  assert.match(a.stdout, /rapport de tests détaillé embarqué/);
+  const reference = path.join(dossier, 'reference-dashboard.html');
+  const r = node([tool('build-rapport.mjs'), RICHE, '--tenant', TENANT_FR, '--out', reference, '--dashboard-tests', DASHBOARD]);
+  assert.equal(r.status, 0, r.stderr);
+  const html = fs.readFileSync(autonome, 'utf8');
+  assert.match(html, /id="dashboardTests" data-dt-mode="embarque"/);
+  assert.equal(html, fs.readFileSync(reference, 'utf8'), 'l\'autonome et build-rapport rendent deux fichiers différents avec le rapport de tests');
+  const p = portes(autonome);
+  assert.equal(p.html.status, 0, `verifier-rapport-html : ${p.html.stdout}${p.html.stderr}`.slice(0, 600));
+  const sansOption = node([script, RICHE, '--out', path.join(seul, 'sans.html')], seul);
+  assert.match(sansOption.stdout, /rapport de tests détaillé non joint/);
+  const absent = path.join(seul, 'absent.html');
+  const x = node([script, RICHE, '--out', absent, '--dashboard-tests', path.join(seul, 'nulle-part.html')], seul);
+  assert.equal(x.status, 2);
+  assert.match(x.stderr, /introuvable/);
+  assert.ok(!fs.existsSync(absent), 'aucun rendu ne doit être écrit quand le rapport de tests est refusé');
+  const vide = node([script, RICHE, '--dashboard-tests'], seul);
+  assert.equal(vide.status, 2);
+  assert.match(vide.stderr, /Option --dashboard-tests sans valeur/);
+});

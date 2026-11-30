@@ -141,7 +141,8 @@ node tools/build-rapport.mjs <rapport-data.json> --tenant config/tenants/exemple
 #   forge-tests --livrables) l'embarque compressé dans l'onglet Tests : le lecteur l'affiche dans le rapport, l'ouvre dans un
 #   nouvel onglet ou le télécharge, sans autre fichier (mesuré : 22 935 350 octets → 761 632 embarqués). Au-delà de 10 Mo compressés, le
 #   rapport le LIE (chemin relatif au rendu) et le manifeste d'écarts dit que le fichier doit voyager à côté ; sans l'option,
-#   le manifeste déclare le rapport de tests non joint. Forme `vues` : option refusée (sortie 2).
+#   le manifeste déclare le rapport de tests non joint. Forme `vues` : option refusée (sortie 2). Le rendu autonome du kit
+#   (build-rapport-standalone.mjs) prend la même option et rend le même fichier.
 #   --kind compliance : la part du PROJET AUDITÉ (contraintes fusionnées, banc, vérificateur AUTONOME,
 #                       fiche sécurité, thème) · --kind audit : la part de l'équipe qui conduit l'audit
 #   indice de version auto (a, b, c… par jour) · zip natif sans dépendance (tools/ziplib.mjs)
