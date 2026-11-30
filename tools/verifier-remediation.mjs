@@ -14,7 +14,10 @@
 //   node tools/verifier-remediation.mjs <source> --init [suivi.json]
 //       → gabarit de suivi { "REM-…": { done:false, preuve:"" } } + provenance du LLM.
 //   node tools/verifier-remediation.mjs <source> --status <suivi.json>
-//       → PORTE DE CLÔTURE : exit 0 seulement si chaque action est faite AVEC preuve.
+//       → PORTE DE CLÔTURE : exit 0 seulement si chaque action est faite AVEC preuve, ET si la
+//         boucle de tests a été rejouée après l'audit (TF-2931) : `boucle_tests.dashboard` cite le
+//         « Dashboard tests » de forge-tests écrit dans output/ du produit, daté du jour de l'audit
+//         ou après (chemin relatif au fichier de suivi) ; à défaut, `boucle_tests.ecart` motivé.
 //
 // Règle de cycle : avant de (re)demander un audit, le projet obtient exit 0. Ce n'est
 // JAMAIS une dispense de contrôle — la feuille blanche reste la règle côté audit ; la
@@ -64,7 +67,7 @@ if (/\.ya?ml$/i.test(src)) {
   try { yaml = await import('js-yaml'); }
   catch { fail("lecture d'un YAML : js-yaml requis (indisponible hors du dépôt produit) — passer le rapport HTML, qui est auto-porteur."); }
   const doc = yaml.load(fs.readFileSync(src, 'utf-8')) ?? {};
-  meta = { projet: doc.project?.repo ?? null, date: null, core_version: doc.core_version ?? null };
+  meta = { projet: doc.project?.repo ?? null, date: null, core_version: doc.core_version ?? null, audit_ref: doc.audit_ref ?? null };
   plan = (doc.actions ?? []).map(a => ({
     id: a.id, action: a.title, priorite: a.priority,
     verification: a.verification?.evidence_expected ?? '',
@@ -111,6 +114,40 @@ if (/\.ya?ml$/i.test(src)) {
 const incompletes = plan.filter(a => /\{\{[\s\S]*?\}\}/.test(`${a.action ?? ''} ${a.verification ?? ''}`));
 const ligne = (a) => `  - ${a.id} [${a.priorite ?? '—'}] ${String(a.action ?? '').replace(/\s+/g, ' ').slice(0, 78)}`;
 
+// ── TF-2931 (consigne du porteur du 30/11/2026) : LA BOUCLE DE TESTS APRÈS LA REMÉDIATION ─────
+// « Si une remédiation est faite suite à un audit, la stratégie de tests doit être construite et/ou complétée, les jeux
+// de tests, données, cas de tests exécutés, puis le Dashboard de tests généré. » Une remédiation change le code : ses
+// actions cochées une à une ne disent pas que le produit tient encore. La clôture exige donc la preuve que forge-tests a
+// été rejoué APRÈS l'audit : le « Dashboard tests » qu'il écrit dans output/ du produit, cité dans le suivi
+// (`boucle_tests.dashboard`), au nom de forge-tests et daté du jour de l'audit ou après. Un écart se déclare
+// (`boucle_tests.ecart`, motif de 20 caractères au moins) : il est affiché, jamais tu.
+const BOUCLE_TESTS_CONSIGNE = "Après la remédiation : rejouer forge-tests sur le produit avec --livrables (stratégie de tests construite ou complétée, jeux de tests, données et cas exécutés). Citer ici le chemin du « Dashboard tests » qu'il écrit dans output/ du produit, daté du jour de l'audit ou après. Il s'embarque ensuite dans le rapport du prochain audit.";
+const RE_DASHBOARD = /^.+ - Dashboard tests - (\d{8})[a-z]+\.html$/;
+const jourDe = (v) => { const m = String(v ?? '').match(/(\d{4})-?(\d{2})-?(\d{2})/); return m ? `${m[1]}${m[2]}${m[3]}` : null; };
+function jourAudit() {
+  const lu = jourDe(meta.date) ?? jourDe(meta.audit_ref);
+  if (lu) return { jour: lu, source: "date de l'audit" };
+  const d = fs.statSync(src).mtime;
+  return { jour: `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`, source: 'date du fichier du rapport (le rapport ne porte pas sa date)' };
+}
+/** Juge `boucle_tests` du suivi : { bloquant: string|null, info: string }. */
+function jugerBoucleTests(st, suiviPath) {
+  const bt = st.boucle_tests ?? {};
+  const cite = String(bt.dashboard ?? '').trim();
+  const ecart = String(bt.ecart ?? '').trim();
+  const { jour, source } = jourAudit();
+  if (!cite) {
+    if (ecart.length >= 20) return { bloquant: null, info: `⚠ Boucle de tests ÉCARTÉE par déclaration : ${ecart}` };
+    return { bloquant: `aucun Dashboard tests cité (boucle_tests.dashboard vide) — ${BOUCLE_TESTS_CONSIGNE}`, info: '' };
+  }
+  const chemin = path.resolve(path.dirname(path.resolve(suiviPath)), cite);
+  if (!fs.existsSync(chemin)) return { bloquant: `Dashboard tests cité introuvable : ${chemin}`, info: '' };
+  const m = path.basename(chemin).match(RE_DASHBOARD);
+  if (!m) return { bloquant: `« ${path.basename(chemin)} » n'est pas un Dashboard tests de forge-tests (nom attendu : <Produit> - Dashboard tests - AAAAMMJJ<indice>.html)`, info: '' };
+  if (m[1] < jour) return { bloquant: `Dashboard tests du ${m[1]}, antérieur à l'audit (${jour}, ${source}) : il ne mesure pas le produit remédié`, info: '' };
+  return { bloquant: null, info: `Boucle de tests prouvée : ${path.basename(chemin)} (du ${m[1]}, audit du ${jour})` };
+}
+
 // ── Mode --init ──────────────────────────────────────────────────────────────
 if (doInit) {
   const out = initArg || src.replace(/\.(html?|ya?ml)$/i, '') + '.remediation-status.template.json';
@@ -122,6 +159,8 @@ if (doInit) {
     suivi: Object.fromEntries(plan.map(a => [a.id, {
       action: a.action, priorite: a.priorite ?? '—', done: false, preuve: '',
     }])),
+    // TF-2931 : la boucle de tests après la remédiation, exigée par --status.
+    boucle_tests: { consigne: BOUCLE_TESTS_CONSIGNE, dashboard: '', ecart: '' },
   };
   fs.writeFileSync(out, JSON.stringify(tpl, null, 2), 'utf-8');
   console.log(`Gabarit de suivi écrit : ${out}  (${plan.length} actions à traiter)`);
@@ -152,13 +191,16 @@ if (statusFile) {
   if (ouvertes.length) { console.log('\nNON CLÔTURÉES (done ≠ true) :'); ouvertes.forEach(a => console.log(ligne(a))); }
   if (sansPreuve.length) { console.log('\nCLÔTURÉES SANS PREUVE :'); sansPreuve.forEach(a => console.log(ligne(a))); }
   if (inconnues.length) console.log('\nIDs de suivi inconnus (ignorés) : ' + inconnues.join(', '));
+  const boucle = jugerBoucleTests(st, statusFile);
+  if (boucle.bloquant) console.log('\nBOUCLE DE TESTS NON PROUVÉE : ' + boucle.bloquant);
+  else console.log('\n' + boucle.info);
 
-  const bloquants = incompletes.length + ouvertes.length + sansPreuve.length;
+  const bloquants = incompletes.length + ouvertes.length + sansPreuve.length + (boucle.bloquant ? 1 : 0);
   if (bloquants) {
     console.log(`\n❌ NON PRÊT — ${bloquants} point(s) à traiter avant de redemander un audit.`);
     process.exit(1);
   }
-  console.log('\n✓ PRÊT — toutes les actions du plan sont clôturées avec preuve.');
+  console.log('\n✓ PRÊT — toutes les actions du plan sont clôturées avec preuve, et la boucle de tests est rejouée.');
   process.exit(0);
 }
 

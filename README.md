@@ -76,6 +76,12 @@ node tools/merge-packs.mjs   config/tenants/exemple/tenant.yaml   # fusion core+
 node tools/merge-packs.mjs   --iso-test                           # preuve d'iso-comportement (91/91)
 node tools/init-audit-workspace.mjs <dossier> --tenant exemple    # espace de travail d'audit
 node tools/forge-adapter.mjs tests/fixtures/remediation-actions.example.yaml --out <repo-cible>
+node tools/verifier-remediation.mjs <rapport.html> --init suivi.json   # suivi de la remédiation, puis :
+node tools/verifier-remediation.mjs <rapport.html> --status suivi.json # porte de clôture avant le prochain audit
+#   TF-2931 (consigne du porteur du 30/11/2026) : la clôture exige, en plus de chaque action prouvée, la boucle de tests
+#   rejouée APRÈS l'audit — forge-tests joué sur le produit avec --livrables (stratégie construite ou complétée, jeux de
+#   tests, données, cas exécutés), et le « Dashboard tests » qu'il écrit dans output/ cité dans `boucle_tests.dashboard`,
+#   daté du jour de l'audit ou après. Un écart se déclare dans `boucle_tests.ecart` (20 caractères au moins), il s'affiche.
 node tools/build-kit.mjs     config/tenants/exemple/tenant.yaml --kind both # kits zip distribuables
 node tools/build-fiche.mjs   config/tenants/exemple/tenant.yaml --produit <racine>  # fiche securite : HTML **ET PDF**
 #   les DEUX formats dans la MEME passe (TF-0506) : le catalogue en declare deux, un jeu incomplet
@@ -137,8 +143,9 @@ node tools/build-rapport.mjs <rapport-data.json> --tenant config/tenants/exemple
 #   DÉPÔT DANS output/ DU PRODUIT (TF-2261) : `--copie-output <dossier>` (output/05-audits/ du produit) dépose le rendu et ses
 #   compagnons et range l'indice précédent sous old/ ; contrôle d'un output/ en retard :
 #   node tools/copie-output.mjs --verifier <dossier-du-rendu> <output-du-produit>   (exit 0 à jour · 1 en retard · 2 usage)
-#   RAPPORT DE TESTS DÉTAILLÉ (TF-2925) : `--dashboard-tests <Dashboard tests de forge-tests .html>` (produit par
-#   forge-tests --livrables) l'embarque compressé dans l'onglet Tests : le lecteur l'affiche dans le rapport, l'ouvre dans un
+#   RAPPORT DE TESTS DÉTAILLÉ (TF-2925) : `--dashboard-tests <Dashboard tests de forge-tests .html>` (écrit par forge-tests
+#   dans output/ du produit à chaque audit de tests, TF-2926) l'embarque compressé dans l'onglet Tests. Avec `--copie-output`
+#   et sans `--dashboard-tests`, le plus récent de output/ du produit est pris d'office, et la sortie le dit (TF-2931) : le lecteur l'affiche dans le rapport, l'ouvre dans un
 #   nouvel onglet ou le télécharge, sans autre fichier (mesuré : 22 935 350 octets → 761 632 embarqués). Au-delà de 10 Mo compressés, le
 #   rapport le LIE (chemin relatif au rendu) et le manifeste d'écarts dit que le fichier doit voyager à côté ; sans l'option,
 #   le manifeste déclare le rapport de tests non joint. Forme `vues` : option refusée (sortie 2). Le rendu autonome du kit

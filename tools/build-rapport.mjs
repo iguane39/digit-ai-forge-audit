@@ -5,7 +5,8 @@
 //                                [--copie-output <dossier>] [--dashboard-tests <dashboard.html>]
 //
 // TF-2925 (décision du porteur « A1 » du 30/11/2026) — `--dashboard-tests <fichier>` joint le « Dashboard tests » HTML de
-// forge-tests (option --livrables) à l'onglet Tests : embarqué compressé dans le rapport, qui reste un seul fichier, ou lié
+// forge-tests (écrit dans output/ du produit à chaque audit de tests, TF-2926 ; pris d'office avec --copie-output, TF-2931)
+// à l'onglet Tests : embarqué compressé dans le rapport, qui reste un seul fichier, ou lié
 // au-delà du plafond (PLAFOND_DASHBOARD_TESTS_OCTETS de rapport-poc-to-prod.mjs). Sans l'option, le manifeste d'écarts dit
 // que le rapport de tests détaillé n'est pas joint. La forme `vues` ne le porte pas : l'option y est refusée.
 //
@@ -76,10 +77,29 @@ data._short_code = cfg.tenant.short_code;
 
 const out = outArg !== undefined ? path.resolve(outArg)
   : rel('deliverables', 'generated', cfg.tenant.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'rapport-audit.html');
+// TF-2931 (consigne du porteur du 30/11/2026) — le Dashboard tests d'une remédiation « doit être intégré au prochain
+// rapport d'audit ». forge-tests l'écrit dans output/ du produit à chaque audit de tests (TF-2926) : quand le rendu est
+// déposé chez le produit (`--copie-output <output/…>`) sans `--dashboard-tests`, le plus récent de output/ est pris
+// d'office et le rendu le DIT. L'option explicite garde la main ; sans dépôt chez le produit, rien n'est deviné.
+const RE_DASHBOARD_TESTS = /^.+ - Dashboard tests - (\d{8})([a-z]+)\.html$/;
+function dashboardTestsDuProduit(dossierCopie) {
+  let d = path.resolve(dossierCopie);
+  for (let i = 0; i < 4 && path.basename(d).toLowerCase() !== 'output'; i++) d = path.dirname(d);
+  if (path.basename(d).toLowerCase() !== 'output' || !fs.existsSync(d)) return null;
+  const cle = (m) => `${m[1]}${String(m[2].length).padStart(2, '0')}${m[2]}`;   // « z » avant « aa »
+  const trouves = fs.readdirSync(d).map(n => [n, n.match(RE_DASHBOARD_TESTS)]).filter(([, m]) => m)
+    .sort((a, b) => (cle(a[1]) < cle(b[1]) ? 1 : -1));
+  return trouves.length ? path.join(d, trouves[0][0]) : null;
+}
+let dashboardSource = dashboardArg;
+if (dashboardSource === undefined && copieArg !== undefined && forme === 'poc-to-prod') {
+  const trouve = dashboardTestsDuProduit(copieArg);
+  if (trouve) { dashboardSource = trouve; console.log(`✔ Dashboard tests du produit pris d'office (TF-2931) : ${trouve}`); }
+}
 // TF-2925 : le dashboard de forge-tests, préparé AVANT le rendu (le lien relatif, au-delà du plafond, part du rendu).
 let dashboardTests = null;
-if (dashboardArg !== undefined) {
-  try { dashboardTests = preparerDashboardTests(dashboardArg, { sortie: out }); }
+if (dashboardSource !== undefined) {
+  try { dashboardTests = preparerDashboardTests(dashboardSource, { sortie: out }); }
   catch (e) { console.error(`ERREUR --dashboard-tests : ${e.message}`); process.exit(2); }
 }
 const opts = { tenant: cfg.tenant.name, dimensions, families, themeCss, coreVersion: String(cfg.core_version), lang, dashboardTests };

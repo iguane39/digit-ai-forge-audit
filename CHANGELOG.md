@@ -7,6 +7,16 @@ sources mis à jour.
 ## [Non publié]
 
 ### Ajouté
+- **La clôture d'une remédiation exige la boucle de tests rejouée, et le rapport d'audit suivant embarque son Dashboard
+  tests d'office** (30/11/2026, TF-2931, consigne du porteur) — `verifier-remediation.mjs --status` rendait PRÊT dès que
+  chaque action portait `done` et une preuve, sans que le produit remédié soit retesté. Le suivi écrit par `--init` porte
+  désormais `boucle_tests` ; la porte exige que `boucle_tests.dashboard` cite un « Dashboard tests » de forge-tests (nom
+  `<Produit> - Dashboard tests - AAAAMMJJ<indice>.html`, chemin relatif au suivi), présent sur le disque et daté du jour de
+  l'audit ou après (date lue dans le plan, dans l'`audit_ref` du YAML, sinon sur le fichier du rapport). Un écart se
+  déclare dans `boucle_tests.ecart`, 20 caractères au moins, et s'affiche. `build-rapport --copie-output <output/…>` sans
+  `--dashboard-tests` prend d'office le plus récent Dashboard tests de `output/` du produit (date, puis indice) et le dit ;
+  l'option explicite garde la main. 8 cas dans `tests/oracles/remediation.test.mjs`, 4 dans
+  `tests/oracles/rapport-dashboard-tests-pris-d-office.test.mjs`.
 - **Le rendu autonome du kit d'audit porte aussi `--dashboard-tests`** (30/11/2026, TF-2925, décision du porteur « A2 ») —
   `build-rapport-standalone.mjs`, fabriqué par `tools/build-kit.mjs`, lit l'option avec la même règle que `--out` (une
   option n'est jamais la valeur d'une autre : sortie 2), prépare le dashboard par la même fonction `preparerDashboardTests`

@@ -66,12 +66,25 @@ test('PORTE : action cochée SANS preuve → NON PRÊT (le ✓ déclaratif ne pa
   assert.match(r.stdout, /CLÔTURÉES SANS PREUVE/);
 });
 
+// TF-2931 : un Dashboard tests de forge-tests, au nom que forge-tests écrit, posé à côté du suivi.
+const dashboard = (nom) => { const f = T(nom); fs.writeFileSync(f, '<!doctype html><title>t</title>'); return path.basename(f); };
+const suiviCoche = (nom, boucle) => {
+  const suivi = T(nom);
+  tool('verifier-remediation.mjs', [HTML, '--init', suivi]);
+  const st = JSON.parse(fs.readFileSync(suivi, 'utf8'));
+  for (const k of Object.keys(st.suivi)) { st.suivi[k].done = true; st.suivi[k].preuve = 'sortie de test jointe'; }
+  st.boucle_tests = { ...st.boucle_tests, ...boucle };
+  fs.writeFileSync(suivi, JSON.stringify(st));
+  return suivi;
+};
+
 test('PORTE : tout fait avec preuve → PRÊT (exit 0)', () => {
   const suivi = T('suivi-complet.json');
   tool('verifier-remediation.mjs', [HTML, '--init', suivi]);
   const st = JSON.parse(fs.readFileSync(suivi, 'utf8'));
   st.execute_par_llm = { modele: 'Modèle de remédiation', modele_id: 'exemple-1', editeur: 'éditeur', date: '2026-08-10' };
   for (const k of Object.keys(st.suivi)) { st.suivi[k].done = true; st.suivi[k].preuve = 'sortie de test jointe'; }
+  st.boucle_tests.dashboard = dashboard('Produit-99 - Dashboard tests - 20260812a.html');
   fs.writeFileSync(suivi, JSON.stringify(st));
   const r = tool('verifier-remediation.mjs', [HTML, '--status', suivi]);
   assert.equal(r.status, 0, r.stdout);
@@ -84,10 +97,79 @@ test('PORTE : provenance LLM absente → avertissement explicite, jamais silenci
   tool('verifier-remediation.mjs', [HTML, '--init', suivi]);
   const st = JSON.parse(fs.readFileSync(suivi, 'utf8'));
   for (const k of Object.keys(st.suivi)) { st.suivi[k].done = true; st.suivi[k].preuve = 'preuve'; }
+  st.boucle_tests.dashboard = dashboard('Produit-99 - Dashboard tests - 20260812b.html');
   fs.writeFileSync(suivi, JSON.stringify(st));
   const r = tool('verifier-remediation.mjs', [HTML, '--status', suivi]);
   assert.equal(r.status, 0);
   assert.match(r.stdout, /Provenance LLM.*non renseignée/);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// TF-2931 (consigne du porteur du 30/11/2026) — LA BOUCLE DE TESTS APRÈS LA REMÉDIATION. Les actions
+// cochées ne disent pas que le produit tient encore : la clôture exige un Dashboard tests de forge-tests
+// daté du jour de l'audit (10/08/2026 dans la fixture) ou après.
+test('TF-2931 — --init pose la boucle de tests dans le suivi, avec sa consigne', () => {
+  const suivi = T('suivi-init-boucle.json');
+  tool('verifier-remediation.mjs', [HTML, '--init', suivi]);
+  const st = JSON.parse(fs.readFileSync(suivi, 'utf8'));
+  assert.equal(st.boucle_tests.dashboard, '');
+  assert.match(st.boucle_tests.consigne, /forge-tests/);
+  assert.match(st.boucle_tests.consigne, /prochain audit/);
+});
+
+test('TF-2931 rouge — toutes les actions prouvées, AUCUN Dashboard tests cité → NON PRÊT', () => {
+  const r = tool('verifier-remediation.mjs', [HTML, '--status', suiviCoche('suivi-sans-boucle.json', {})]);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /BOUCLE DE TESTS NON PROUVÉE/);
+});
+
+test('TF-2931 rouge — un Dashboard tests ANTÉRIEUR à l audit ne mesure pas le produit remédié', () => {
+  const suivi = suiviCoche('suivi-boucle-ancienne.json', { dashboard: dashboard('Produit-99 - Dashboard tests - 20260809a.html') });
+  const r = tool('verifier-remediation.mjs', [HTML, '--status', suivi]);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /antérieur à l'audit \(20260810/);
+});
+
+test('TF-2931 rouge — un fichier qui n est pas un Dashboard tests de forge-tests est refusé', () => {
+  const suivi = suiviCoche('suivi-boucle-autre.json', { dashboard: dashboard('rapport-tests.html') });
+  const r = tool('verifier-remediation.mjs', [HTML, '--status', suivi]);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /n'est pas un Dashboard tests de forge-tests/);
+});
+
+test('TF-2931 rouge — un Dashboard tests cité mais absent du disque est refusé', () => {
+  const suivi = suiviCoche('suivi-boucle-absente.json', { dashboard: 'Produit-99 - Dashboard tests - 20260811z.html' });
+  const r = tool('verifier-remediation.mjs', [HTML, '--status', suivi]);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /introuvable/);
+});
+
+test('TF-2931 vert — Dashboard tests du jour même de l audit → PRÊT, la preuve est nommée', () => {
+  const suivi = suiviCoche('suivi-boucle-jour.json', { dashboard: dashboard('Produit-99 - Dashboard tests - 20260810c.html') });
+  const r = tool('verifier-remediation.mjs', [HTML, '--status', suivi]);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /Boucle de tests prouvée : ecr04-Produit-99 - Dashboard tests - 20260810c\.html \(du 20260810, audit du 20260810\)/);
+});
+
+test('TF-2931 — un écart MOTIVÉ remplace la preuve et s affiche ; un motif trop court ne passe pas', () => {
+  const motive = suiviCoche('suivi-boucle-ecart.json', { ecart: 'aucune surface exécutable : le produit livré est un jeu de documents' });
+  const r = tool('verifier-remediation.mjs', [HTML, '--status', motive]);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /Boucle de tests ÉCARTÉE par déclaration/);
+  const court = suiviCoche('suivi-boucle-ecart-court.json', { ecart: 'pas le temps' });
+  assert.equal(tool('verifier-remediation.mjs', [HTML, '--status', court]).status, 1);
+});
+
+test('TF-2931 — la forme YAML date l audit par son audit_ref', () => {
+  const suivi = T('suivi-yaml-boucle.json');
+  tool('verifier-remediation.mjs', [YAML, '--init', suivi]);
+  const st = JSON.parse(fs.readFileSync(suivi, 'utf8'));
+  for (const k of Object.keys(st.suivi)) { st.suivi[k].done = true; st.suivi[k].preuve = 'preuve'; }
+  st.boucle_tests.dashboard = dashboard('Produit-99 - Dashboard tests - 20260809b.html');
+  fs.writeFileSync(suivi, JSON.stringify(st));
+  const r = tool('verifier-remediation.mjs', [YAML, '--status', suivi]);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /antérieur à l'audit \(20260810, date de l'audit\)/);
 });
 
 test('un plan dont un critère de clôture manque rend le rapport NON DIFFUSABLE', () => {
