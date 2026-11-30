@@ -86,12 +86,6 @@ sources mis à jour.
   plus cette ligne.
 
 ### Changé
-- **La méthodologie livrée avec chaque kit demande le rapport de tests détaillé au rendu** (30/11/2026, TF-2925, décision
-  du porteur « A2 » : « au prochain audit, joindre le dashboard de forge-tests ») — la ligne « `rapport-data.json` + rapport
-  rendu » des livrables attendus (§4 de `methodologie.template.md` et `.en.md`) dit maintenant de passer le « Dashboard
-  tests » de forge-tests par `--dashboard-tests` quand le projet en a un, et que sinon le manifeste d'écarts le déclare non
-  joint. Sans cette ligne, l'option n'était écrite que dans le mode d'emploi de la forge, que l'auditeur du kit ne lit pas.
-  Gabarit monté en 1.1.0, `gabarits-versions.json` mis à jour par `verifier-gabarits --maj`.
 - **TF-2536 (part forge-audit) — le canevas de fiche sécurité pose la ligne « Version déployée »** (14/11/2026) — FS12 (TF-2419)
   compare la version que la fiche cite à la dernière étiquette déployée, mais aucun canevas ne posait cette ligne : sur une fiche
   née du canevas, FS12 rendait SKIP (« aucune version citée »), donc inerte. `fiche-securite.template.md` (« Version déployée »)

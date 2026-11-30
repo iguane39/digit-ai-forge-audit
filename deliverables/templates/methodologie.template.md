@@ -1,7 +1,7 @@
 <!-- AuditCore template v1 — M1 · méthodologie d'organisation d'audit (généralise la méthodologie du profil de référence) -->
 # {{tenant.name}} — Méthodologie d'organisation d'un audit
 
-> Gabarit : gd-methodologie-auditcore · version du gabarit 1.1.0
+> Gabarit : gd-methodologie-auditcore · version du gabarit 1.0.0
 
 > Document unifié : nomenclature, arborescences, règles impératives. À lire **en premier**
 > par tout auditeur (humain ou agent IA). Complète le prompt de conduite
@@ -130,7 +130,7 @@ Les règles 13 à 24 portent la **preuve exécutée**. Chacune est adossée à u
 
 | Livrable | Emplacement | Gate |
 |---|---|---|
-| `rapport-data.json` + rapport rendu, avec le « Dashboard tests » de forge-tests passé par `--dashboard-tests` quand le projet en a un (onglet Tests ; sinon le manifeste d'écarts le déclare non joint) | `output/00 - Rapport d'audit/` | vérificateurs (données + rendu) |
+| `rapport-data.json` + rapport rendu | `output/00 - Rapport d'audit/` | vérificateurs (données + rendu) |
 | Fiche sécurité (8 sections, 0 placeholder) — `.html` complété **et** `.pdf` imprimé depuis lui par `fiche-en-pdf.mjs` (jamais capturé) | `output/01 - Fiche Sécurité/` | relecture {{roles.security_officer}} · `oracles/verifier-fiche-securite.mjs` |
 | Présentation à {{roles.decision_authority}} | `output/02 - Présentation autorité de décision/` | schéma d'architecture = celui du rapport |
 | Scans & preuves (+ manifeste) | `output/03 - Scans & preuves/` | référencés `fichier:ligne` |

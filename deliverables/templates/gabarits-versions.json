@@ -26,13 +26,13 @@
   },
   "methodologie.template.en.md": {
     "id": "gd-methodologie-auditcore",
-    "version": "1.1.0",
-    "empreinte": "bceddf7331f2fa9f605ddbb0e463903ac598c8dae274ca6d37cafd494d4c9c9c"
+    "version": "1.0.0",
+    "empreinte": "68ae54686c1e31e3b7dc1991a62b7aa2bb6fe648f84c773726f6e79379cb5b78"
   },
   "methodologie.template.md": {
     "id": "gd-methodologie-auditcore",
-    "version": "1.1.0",
-    "empreinte": "8e16aa7cccdc74fbcf478a711eb465e1e356d573ced88c412e9934f3281212e0"
+    "version": "1.0.0",
+    "empreinte": "9f602dd6160f506a0864f9a009c20fe389d0331b9c5b66533db1e9a730b207e9"
   },
   "modele-maturite.template.md": {
     "id": "gd-modele-maturite-auditcore",
