@@ -1,7 +1,7 @@
 <!-- AuditCore template v1 — M1 · audit organization methodology (generalizes the reference profile's methodology) -->
 # {{tenant.name}} — Audit Organization Methodology
 
-> Gabarit : gd-methodologie-auditcore · version du gabarit 1.0.0
+> Gabarit : gd-methodologie-auditcore · version du gabarit 1.1.0
 
 > Unified document: naming convention, directory structures, mandatory rules. To be read
 > **first** by every auditor (human or AI agent). Complements the conduct prompt
@@ -50,7 +50,7 @@ Scaffolding: `node init-audit-workspace-standalone.mjs <dossier>` (idempotent).
 
 | Deliverable | Location | Gate |
 |---|---|---|
-| `rapport-data.json` + rendered report | `output/00 - Rapport d'audit/` | verifiers (data + rendering) |
+| `rapport-data.json` + rendered report, with the forge-tests "Dashboard tests" passed through `--dashboard-tests` when the project has one (Tests tab; otherwise the gap manifest declares it not attached) | `output/00 - Rapport d'audit/` | verifiers (data + rendering) |
 | Security sheet (8 sections, 0 placeholders) — completed `.html` **and** `.pdf` printed from it by `fiche-en-pdf.mjs` (never a screenshot) | `output/01 - Fiche Sécurité/` | review by {{roles.security_officer}} · `oracles/verifier-fiche-securite.mjs` |
 | Presentation to {{roles.decision_authority}} | `output/02 - Présentation autorité de décision/` | architecture diagram = the one in the report |
 | Scans & evidence (+ manifest) | `output/03 - Scans & preuves/` | referenced as `file:line` |
