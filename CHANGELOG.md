@@ -40,6 +40,12 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **Le rapport publie la pondération de son score global** (05/12/2026, TF-3019, constat 4) — le score est la moyenne arithmétique
+  des dimensions instruites, arrondie à 0,1, sans coefficient ; le gabarit Markdown et `dimensions.yaml` disent « moyenne pondérée »
+  sans publier de poids. Le repère du KPI et la légende de la vue Méthode disent désormais « pondération égale : chaque dimension
+  instruite pèse 1/N, aucun coefficient », en français et en anglais, avec le N réellement calculé. 3 cas dans
+  `tests/oracles/rapport-score-ponderation.test.mjs`. Non touchés ici : le gabarit Markdown et `dimensions.yaml`, qui parlent encore
+  d'une « moyenne pondérée ».
 - **Le radar du rapport POC-to-Prod passe `oracle-contraste-series`** (05/12/2026, TF-3019, constat 3) — mesuré avant correction sur
   le rapport rendu : 4 constats CS1 (anneaux de grille à 1,29:1 sur blanc, aire translucide des données à 1,39:1, en clair et en
   sombre), 0 après. Les cinq anneaux se déclarent grille (`radar-grille`), l'aire translucide devient un polygone de fond

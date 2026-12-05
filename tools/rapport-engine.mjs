@@ -138,7 +138,7 @@ export const RES = {
     q_verdicts: 'Comment les règles instruites se répartissent-elles par verdict ?',
     kpi: {
       score: ['Score global', 'Moyenne des scores des dimensions instruites, sur une échelle de 0 à 5.',
-        (n, tot) => `${n} dimension(s) instruite(s) sur ${tot} du référentiel — barème des crans en vue Méthode & lecture.`],
+        (n, tot) => `${n} dimension(s) instruite(s) sur ${tot} du référentiel — pondération égale : chaque dimension instruite pèse 1/${n || 1}, aucun coefficient n'est appliqué ; barème des crans en vue Méthode & lecture.`],
       bloquants: ['Bloquants', 'Dimensions instruites au score inférieur ou égal à 2, ou de criticité Fatal ; une dimension hors périmètre n’en fait jamais partie.',
         (n, ids) => (n ? `Dimensions concernées : ${ids} — chacune ouvre une action au plan.` : 'Aucune dimension bloquante : le verdict de porte ne tient qu\'aux règles instruites.')],
       regles: ['Règles instruites', 'Règles du référentiel effectivement instruites sur ce périmètre.',
@@ -170,7 +170,7 @@ export const RES = {
     },
     leg: {
       mesures: 'Les valeurs chiffrées des tableaux de ce rapport sont reprises telles que produites par la source : « cas passés / cas total » pour un test, pourcentage pour une couverture, version littérale pour un composant. Aucune n\'est recalculée par le rendu.',
-      score: 'Score de maturité par dimension, de 0 (rien en place) à 5 (industrialisé et contrôlé). Le score global est la moyenne arithmétique des seules dimensions instruites : une dimension sans objet ne pèse ni en bien ni en mal.',
+      score: 'Score de maturité par dimension, de 0 (rien en place) à 5 (industrialisé et contrôlé). Le score global est la moyenne arithmétique des seules dimensions instruites, à pondération égale (chaque dimension instruite pèse 1/N, sans aucun coefficient), arrondie à 0,1 : une dimension sans objet ne pèse ni en bien ni en mal.',
       gate: "Verdict de porte 1b : GO si aucune dimension bloquante ; GO SOUS RÉSERVE si au moins une dimension est bloquante ou en réserve ; NO-GO si une dimension rend un verdict nogo, ou si cinq dimensions ou plus sont bloquantes.",
       verdicts: "Verdicts d'une règle : conforme (la preuve établit le respect), partiel (respect incomplet, preuve partielle), non conforme (la preuve établit l'écart), sans objet (la règle ne s'applique pas au périmètre, motif obligatoire), à évaluer (non instruite).",
       priorites: "Priorités du plan : urgent (à traiter avant mise en production), prio (avant la prochaine version), quick (gain rapide à effort faible), norm (fond de file). Elles sont dérivées de la criticité de la source, jamais saisies à la main. L'audit ne chiffre pas l'effort : la colonne Effort n'est renseignée que si la mission l'a saisi, sinon elle affiche « — » ; la cotation d'effort relève du plan d'amélioration.",
@@ -232,7 +232,7 @@ export const RES = {
     q_verdicts: 'How do the assessed rules break down by verdict?',
     kpi: {
       score: ['Overall score', 'Average of the scores of the assessed dimensions, on a 0 to 5 scale.',
-        (n, tot) => `${n} dimension(s) assessed out of ${tot} in the baseline — scale of the steps in the Method & reading view.`],
+        (n, tot) => `${n} dimension(s) assessed out of ${tot} in the baseline — equal weighting: each assessed dimension weighs 1/${n || 1}, no coefficient is applied; scale of the steps in the Method & reading view.`],
       bloquants: ['Blockers', 'Assessed dimensions scoring 2 or below, or of Fatal criticality; a dimension out of scope is never one.',
         (n, ids) => (n ? `Dimensions concerned: ${ids} — each opens an action in the plan.` : 'No blocking dimension: the gate verdict rests only on the assessed rules.')],
       regles: ['Rules assessed', 'Baseline rules actually assessed on this scope.',
@@ -264,7 +264,7 @@ export const RES = {
     },
     leg: {
       mesures: 'The figures in the tables of this report are reproduced exactly as produced by the source: "cases passed / total cases" for a test, a percentage for coverage, the literal version for a component. None is recomputed by the renderer.',
-      score: 'Maturity score per dimension, from 0 (nothing in place) to 5 (industrialised and controlled). The overall score is the arithmetic mean of the assessed dimensions only: a dimension marked not applicable weighs neither way.',
+      score: 'Maturity score per dimension, from 0 (nothing in place) to 5 (industrialised and controlled). The overall score is the arithmetic mean of the assessed dimensions only, with equal weighting (each assessed dimension weighs 1/N, no coefficient is applied), rounded to 0.1: a dimension marked not applicable weighs neither way.',
       gate: 'Gate verdict: GO when no dimension blocks; GO WITH RESERVATIONS when at least one dimension blocks or is reserved; NO-GO when a dimension returns a nogo verdict, or when five dimensions or more block.',
       verdicts: 'Verdicts of a rule: compliant (evidence establishes conformity), partial (incomplete conformity, partial evidence), non-compliant (evidence establishes the gap), not applicable (the rule does not apply to the scope, reason mandatory), to assess (not instructed).',
       priorites: 'Priorities of the plan: urgent (before going to production), prio (before the next release), quick (fast win at low effort), norm (back of the queue). They derive from the criticality of the source, never typed by hand. The audit does not size effort: the Effort column is filled only when the engagement entered it, otherwise it shows "—"; effort sizing belongs to the improvement plan.',
