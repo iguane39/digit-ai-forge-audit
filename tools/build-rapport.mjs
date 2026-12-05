@@ -94,7 +94,20 @@ function dashboardTestsDuProduit(dossierCopie) {
 let dashboardSource = dashboardArg;
 if (dashboardSource === undefined && copieArg !== undefined && forme === 'poc-to-prod') {
   const trouve = dashboardTestsDuProduit(copieArg);
-  if (trouve) { dashboardSource = trouve; console.log(`✔ Dashboard tests du produit pris d'office (TF-2931) : ${trouve}`); }
+  // TF-3019 (re-audit 20261201a) : le plus récent de output/ pouvait PRÉCÉDER l'audit (il décrit alors un état du produit que le rapport
+  // n'audite pas, et il s'embarquait quand même). Le jour du dashboard, lu dans son nom, doit être celui de l'audit ou postérieur ; un
+  // dashboard antérieur n'est pas pris d'office, le refus est dit et le manifeste déclare le rapport de tests non joint. Limite dite :
+  // la comparaison se fait au jour, un dashboard du jour de l'audit mais d'avant le commit audité n'est pas distingué.
+  const jourAudit = ((m) => (m ? m.slice(1, 4).join('') : null))(/(\d{4})-?(\d{2})-?(\d{2})/.exec(String(data.date ?? '')));
+  const jourDashboard = trouve ? (RE_DASHBOARD_TESTS.exec(path.basename(trouve)) ?? [])[1] : null;
+  if (trouve && jourAudit && jourDashboard && jourDashboard < jourAudit) {
+    console.log(`⚠ Dashboard tests le plus récent de output/ (« ${path.basename(trouve)} », du ${jourDashboard}) ANTÉRIEUR à l'audit (${jourAudit}) : non pris d'office, `
+      + 'il ne mesure pas le produit audité (TF-3019) — rejouer forge-tests sur le produit, ou désigner un dashboard explicitement avec --dashboard-tests');
+  } else if (trouve) {
+    dashboardSource = trouve;
+    console.log(`✔ Dashboard tests du produit pris d'office (TF-2931) : ${trouve}`);
+    if (!jourAudit) console.log('⚠ date de l\'audit illisible (data.date) : l\'ancienneté du dashboard pris d\'office n\'est pas jugée (TF-3019)');
+  }
 }
 // TF-2925 : le dashboard de forge-tests, préparé AVANT le rendu (le lien relatif, au-delà du plafond, part du rendu).
 let dashboardTests = null;

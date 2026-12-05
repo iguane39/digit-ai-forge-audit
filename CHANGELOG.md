@@ -40,6 +40,11 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **`build-rapport --copie-output` ne prend plus d'office un « Dashboard tests » antérieur à l'audit** (05/12/2026, TF-3019,
+  constat 2) — le plus récent de `output/` s'embarquait même daté d'avant l'audit, donc d'un état du produit que le rapport
+  n'audite pas. Le jour du dashboard (lu dans son nom) est comparé à `data.date` : antérieur, il n'est pas pris, le refus nomme le
+  fichier et le manifeste déclare le rapport de tests non joint ; date d'audit illisible, la non-comparaison est dite. Limite dite :
+  la comparaison est au jour, pas au commit audité. 2 cas dans `tests/oracles/rapport-dashboard-tests-pris-d-office.test.mjs`.
 - **`verifier-rapport` vérifie que les preuves « fichier:ligne » existent** (05/12/2026, TF-3019, constat 1 du re-audit
   `20261201a`) — le contrôle 4 exigeait qu'un constat porte une preuve, jamais que la preuve existe : des preuves fausses sont
   parties au 10/11/2026. `--depot <racine du dépôt audité>` confronte chaque preuve `chemin:ligne` (ou `chemin:ligne-ligne`) des

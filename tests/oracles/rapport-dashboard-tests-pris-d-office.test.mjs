@@ -77,3 +77,24 @@ test('TF-2931 — sans --copie-output, rien n est deviné', () => {
   assert.doesNotMatch(r.stdout, /pris d'office/);
   assert.equal(nomEmbarque(html), null);
 });
+
+// TF-3019 (re-audit 20261201a) — « copie-output prend un dashboard antérieur au commit audité » : le plus récent de output/ était
+// embarqué même daté d'AVANT l'audit, donc d'un état du produit que le rapport n'audite pas. La fixture riche est datée du 10/08/2026.
+test('TF-3019 rouge — le Dashboard tests le plus récent de output/ est ANTÉRIEUR à l audit : non pris d office, le refus est dit, le manque déclaré', () => {
+  const p = produit(['Produit-99 - Dashboard tests - 20260701a.html', 'Produit-99 - Dashboard tests - 20260809z.html']);
+  const { r, html } = rendre(p, '--copie-output', p.audits);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.doesNotMatch(r.stdout, /Dashboard tests du produit pris d'office/);
+  assert.match(r.stdout, /ANTÉRIEUR à l'audit \(20260810\)/);
+  assert.match(r.stdout, /20260809z\.html/, 'le refus doit nommer le dashboard écarté');
+  assert.match(r.stdout, /rapport de tests détaillé non joint/);
+  assert.equal(nomEmbarque(html), null);
+});
+
+test('TF-3019 vert — le Dashboard tests du JOUR de l audit, ou postérieur, reste pris d office (le sens vert du même cas)', () => {
+  const p = produit(['Produit-99 - Dashboard tests - 20260701a.html', 'Produit-99 - Dashboard tests - 20260810a.html']);
+  const { r, html } = rendre(p, '--copie-output', p.audits);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /pris d'office/);
+  assert.equal(nomEmbarque(html), 'Produit-99 - Dashboard tests - 20260810a.html');
+});
