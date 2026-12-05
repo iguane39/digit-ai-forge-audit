@@ -3,10 +3,10 @@
 // v2 : valide le CONTRAT DE DONNÉES du rapport (rapport-data.json) plutôt que le HTML —
 // libellés/branding via tenant, règles core inchangées : 0 placeholder, dimensions core au complet,
 // verdicts complets sur toutes les règles applicables. Gate BLOQUANT avant diffusion.
-// Usage: node tools/verifier-rapport.mjs <rapport-data.json> [--tenant <tenant.yaml>]
+// Usage: node tools/verifier-rapport.mjs <rapport-data.json> [--tenant <tenant.yaml>] [--depot <racine du dépôt audité>]
 import fs from 'node:fs';
 import path from 'node:path';
-import { rel, loadJson, loadYaml, loadTenant, valeurFichierOuUsage } from './lib.mjs';
+import { rel, loadJson, loadYaml, loadTenant, valeurFichierOuUsage, valeurDossierOuUsage } from './lib.mjs';
 import { sequencesCorrompues, cheminsCorrompus, messageTexteCorrompu } from './texte-corrompu.mjs';
 import { STR } from './rapport-engine.mjs';
 import { STYLES_CANEVAS } from './canevas-modele-donnees.mjs';
@@ -16,13 +16,15 @@ if (!file) { console.error('Usage: node tools/verifier-rapport.mjs <rapport-data
 // TF-2131 : la valeur de --tenant est un fichier, jamais une autre option.
 const tenantArg = valeurFichierOuUsage(process.argv, '--tenant', 'Usage: node tools/verifier-rapport.mjs <rapport-data.json> [--tenant <tenant.yaml>]');
 const tenant = tenantArg !== undefined ? loadTenant(tenantArg).cfg : null;
+// TF-3019 : la racine du dépôt audité, pour vérifier que les preuves « fichier:ligne » existent. Une option n'est jamais le dossier d'une autre.
+const depotArg = valeurDossierOuUsage(process.argv, '--depot', 'Usage: node tools/verifier-rapport.mjs <rapport-data.json> [--tenant <tenant.yaml>] [--depot <racine du dépôt audité>]');
 
 const errors = [];
 const raw = fs.readFileSync(file, 'utf-8');
 const data = JSON.parse(raw);
 
-// 0. Texte corrompu par un mauvais encodage (TF-2797, récidive de TF-2604) : un octet UTF-8 relu en Windows-1252 (« Ã© » pour
-// « é »), ou le caractère de remplacement U+FFFD, est refusé dans les données avant tout rendu. Le 23/11/2026 un rapport est
+// 0. Texte corrompu par un mauvais encodage (TF-2797, récidive de TF-2604) : un octet UTF-8 relu en Windows-1252 (la lettre
+// accentuée devenue deux caractères), ou le caractère de remplacement U+FFFD, est refusé dans les données avant tout rendu. Le 23/11/2026 un rapport est
 // parti avec 6 273 séquences (2 696 dans ce fichier) : aucun autre contrôle de ce vérificateur ne lit le texte.
 {
   const corrompu = sequencesCorrompues(JSON.stringify(data));   // les données décodées : une écriture « \u00c3\u00a9 » du JSON ne passe pas à côté
@@ -189,6 +191,41 @@ for (const a of data.actions ?? []) {
     else if (!(data.constats ?? []).some(c => c.id === a.constat_ref || c.titre === a.constat_ref))
       errors.push(`${nom}: constat_ref « ${a.constat_ref} » ne désigne aucun constat (id ou titre)`);
   }
+}
+
+// 11. PREUVES « fichier:ligne » (TF-3019, re-audit 20261201a). Le contrôle 4 exige qu'un constat porte une preuve, jamais que la
+// preuve EXISTE : des preuves fausses sont parties au 10/11/2026. Avec `--depot <racine du dépôt audité>`, chaque référence de forme
+// `chemin:ligne` (ou `chemin:ligne-ligne`) des preuves de dimension et de constat doit désigner un fichier du dépôt et une ligne qu'il
+// contient. Sans `--depot`, le contrôle n'a rien contre quoi juger : il le DIT (NON JUGÉ), il ne se tait pas.
+const REF_FICHIER_LIGNE = /^([^\s:][^:]*?):(\d+)(?:[-–](\d+))?$/;
+const referencesDePreuves = [];
+const collecter = (qui, preuves) => {
+  for (const p of preuves ?? []) {
+    const ref = String(typeof p === 'string' ? p : (p?.ref ?? '')).trim();
+    const m = REF_FICHIER_LIGNE.exec(ref);
+    if (m && !/^[a-z][a-z0-9+.-]*:\/\//i.test(ref) && /[./\\]/.test(m[1])) referencesDePreuves.push({ qui, ref, fichier: m[1], debut: Number(m[2]), fin: m[3] ? Number(m[3]) : Number(m[2]) });
+  }
+};
+for (const d of data.dimensions ?? []) collecter(`dimension ${d.id}`, d.preuves);
+for (const c of data.constats ?? []) collecter(`constat « ${c.titre ?? c.id ?? '?'} »`, c.preuves);
+if (referencesDePreuves.length && depotArg === undefined) {
+  console.error(`NON JUGÉ: ${referencesDePreuves.length} preuve(s) « fichier:ligne » non vérifiée(s) — ni leur fichier ni leur ligne ne sont comparés à rien ; `
+    + 'passer --depot <racine du dépôt audité> pour les confronter au dépôt (TF-3019)');
+} else if (referencesDePreuves.length) {
+  const racine = path.resolve(depotArg);
+  const nbLignes = new Map();
+  const faux = [];
+  for (const r of referencesDePreuves) {
+    const chemin = path.resolve(racine, r.fichier);
+    if (path.relative(racine, chemin).startsWith('..') || path.isAbsolute(path.relative(racine, chemin))) { faux.push(`${r.qui} : « ${r.ref} » sort du dépôt audité`); continue; }
+    if (!fs.existsSync(chemin) || !fs.statSync(chemin).isFile()) { faux.push(`${r.qui} : « ${r.ref} » — fichier introuvable dans ${racine}`); continue; }
+    if (!nbLignes.has(chemin)) { const t = fs.readFileSync(chemin, 'utf-8'); nbLignes.set(chemin, t.length ? t.split('\n').length - (t.endsWith('\n') ? 1 : 0) : 0); }
+    const n = nbLignes.get(chemin);
+    if (r.debut < 1 || r.fin < r.debut) faux.push(`${r.qui} : « ${r.ref} » — intervalle de lignes incohérent`);
+    else if (r.fin > n) faux.push(`${r.qui} : « ${r.ref} » — ligne ${r.fin} au-delà de la fin du fichier (${n} ligne(s))`);
+  }
+  if (faux.length) errors.push(`${faux.length} preuve(s) « fichier:ligne » sur ${referencesDePreuves.length} ne désignent rien dans le dépôt audité (${racine}) — `
+    + `${faux.slice(0, 5).join(' ; ')}${faux.length > 5 ? ` ; … ${faux.length - 5} autre(s)` : ''}`);
 }
 
 if (warnings.length) for (const w of warnings) console.error(`AVERTISSEMENT: ${w}`);

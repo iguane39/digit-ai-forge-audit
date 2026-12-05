@@ -40,6 +40,12 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **`verifier-rapport` vérifie que les preuves « fichier:ligne » existent** (05/12/2026, TF-3019, constat 1 du re-audit
+  `20261201a`) — le contrôle 4 exigeait qu'un constat porte une preuve, jamais que la preuve existe : des preuves fausses sont
+  parties au 10/11/2026. `--depot <racine du dépôt audité>` confronte chaque preuve `chemin:ligne` (ou `chemin:ligne-ligne`) des
+  dimensions et des constats au dépôt : fichier absent, ligne au-delà de la fin, sortie du dépôt sont refusés, le total est dit à
+  côté des cinq premiers. Sans `--depot`, la sortie dit NON JUGÉ avec le nombre de preuves, verdict inchangé. 7 cas dans
+  `tests/oracles/verifier-rapport-preuves.test.mjs`. Commentaire de `verifier-rapport.mjs` ramené sans séquence relue (TF-2797).
 - **La fiche sécurité se juge contre le gabarit que le client publie, et son trigramme vient de la déclaration du tenant**
   (05/12/2026, TF-2799) — une fiche remplie au modèle du client rendait FAIL à FS1, FS2, FS4, FS5 et FS9 (5 échecs de forme sans
   remède côté produit) et `build-fiche` imprimait le code du tenant là où le client exige le trigramme du projet. Le tenant
