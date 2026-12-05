@@ -32,6 +32,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadTenant, frontmatter, valeurDossierOuUsage } from './lib.mjs';
+import { choisirFocus, contraste, hexVersRgb, SEUIL_FOCUS } from './focus-contraste.mjs';
 
 export const RACINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -110,6 +111,10 @@ export function construireTheme(file) {
   }
   const c = (k, d) => colors[k] ?? d;
   const domains = cfg.domains ?? [];
+  // TF-2798 / TF-3021 : le jeton de focus est CHOISI pour contraster 3:1 sur chaque fond du thème (règle T8 d'oracle-tokens).
+  const accent = c('accent', c('primary', '#2563eb'));
+  const fonds = { '--bg': c('panel-bg', c('background', '#f4f6f9')), '--panel': '#fff', '--brand-bg': c('brand-bg', '#1A1A1A') };
+  const focus = choisirFocus(accent, fonds);
 
   const css = `/* AuditCore theme — généré pour ${cfg.tenant.name} (ne pas éditer à la main, PADR-0004) */
 /* Polices INCORPORÉES (TF-1020) — assets/polices/, SIL OFL 1.1, licence jointe au dépôt.
@@ -120,7 +125,8 @@ ${fontFaceEmbarquee()}
 :root{
   --bg:${c('panel-bg', c('background', '#f4f6f9'))}; --panel:#fff; --line:#dce3ec;
   --txt:${c('ink', '#1b2733')}; --muted:#5f7081;
-  --accent:${c('accent', c('primary', '#2563eb'))};
+  --accent:${accent};
+  --focus:${hexVersRgb(focus.couleur) ? focus.couleur : 'var(--accent)'};
   --fatal:${c('fatal', '#a3231c')}; --bloq:${c('bloquant', '#9a4a06')};
   --maj:${c('majeur', '#8a6500')}; --std:${c('standard', '#136e34')};
   --brand-bg:${c('brand-bg', '#1A1A1A')}; --on-brand:#fff;
@@ -143,17 +149,29 @@ code,pre{font-family:var(--font-mono);}
 </header>
 `;
 
-  return { tenantDir, css, header, domains };
+  return { tenantDir, css, header, domains, focus: { ...focus, accent, fonds } };
 }
 
-/** Génère theme.css + header.html pour un tenant. Retourne {outDir, css, header, domains}. */
+/** Ce que le choix du jeton de focus dit à l'appelant : une ligne par fait, vide quand l'accent tenait déjà 3:1 partout. */
+export function messagesFocus(focus) {
+  const m = [];
+  if (focus.impossible)
+    m.push(`⚠ focus : aucune couleur ne tient ${SEUIL_FOCUS}:1 sur tous les fonds du thème à la fois (${Object.entries(focus.fonds).map(([k, v]) => `${k} ${v}`).join(', ')}) ; `
+      + `la meilleure, ${focus.couleur}, atteint ${focus.plusPetitRapport.toFixed(2)}:1 — la porte de rendu (oracle-tokens T8) refusera ce thème : éloigner les fonds du gris moyen`);
+  else if (focus.ajuste)
+    m.push(`focus : l'accent ${focus.accent} ne tenait pas ${SEUIL_FOCUS}:1 sur tous les fonds du thème ; l'anneau prend ${focus.couleur} (${focus.plusPetitRapport.toFixed(2)}:1 au plus bas)`);
+  for (const n of focus.nonJuges) m.push(`focus non jugé : ${n}`);
+  return m;
+}
+
+/** Génère theme.css + header.html pour un tenant. Retourne {outDir, css, header, domains, focus}. */
 export function genererTheme(file, outArg) {
-  const { tenantDir, css, header, domains } = construireTheme(file);
+  const { tenantDir, css, header, domains, focus } = construireTheme(file);
   const outDir = outArg ? path.resolve(outArg) : path.join(tenantDir, 'theme');
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'theme.css'), css, 'utf-8');
   fs.writeFileSync(path.join(outDir, 'header.html'), header, 'utf-8');
-  return { outDir, css, header, domains };
+  return { outDir, css, header, domains, focus };
 }
 
 function principal(argv) {
@@ -162,8 +180,9 @@ function principal(argv) {
   if (!file) { console.error(usage); return 2; }
   // TF-2105 : la valeur de --out est un dossier — une autre option (« --dry-run ») est refusée, pas créée.
   const outArg = valeurDossierOuUsage(argv, '--out', usage);
-  const { outDir, css, domains } = genererTheme(file, outArg);
+  const { outDir, css, domains, focus } = genererTheme(file, outArg);
   console.log(`✔ thème généré → ${outDir} (theme.css ${css.length} o, header.html) — ${domains.length} couleurs de domaines`);
+  for (const l of messagesFocus(focus)) console.log(l);
   return 0;
 }
 
@@ -224,13 +243,46 @@ function selfTest() {
     + 'dépendant du poste sans que rien ne le signale (défaut TF-1020)');
   else if (!/TF-1020/.test(refus)) casse.push(`le refus ne dit pas de quel défaut il protège : ${refus}`);
 
+  // ── TF-2798 / TF-3021 · L'ANNEAU DE FOCUS TIENT 3:1 SUR CHAQUE FOND DU THÈME ───────────────
+  // ROUGE : un tenant FICTIF à accent sombre sur bandeau sombre. Avec l'ancien jeton (`--focus-anneau` = l'accent),
+  // l'anneau rendait moins de 3:1 sur le bandeau — la précondition est MESURÉE ici, pour que la fixture soit rouge
+  // contre l'ancien thème et pas seulement verte contre le nouveau. Le thème construit doit choisir un autre jeton.
+  const tenantFocus = (accent, bandeau, fond = '#f5f6fa') => {
+    const f = path.join(dir, `tenant-focus-${accent.slice(1)}-${bandeau.slice(1)}.yaml`);
+    fs.writeFileSync(f, 'schema_version: 1\ncore_version: "1.0.x"\ntenant: { name: "T", short_code: "T", language: fr }\n'
+      + `branding:\n  colors: { accent: "${accent}", brand-bg: "${bandeau}", panel-bg: "${fond}" }\ndomains: []\n`, 'utf-8');
+    return f;
+  };
+  const jeton = (css, nom) => (new RegExp(`${nom}:\\s*([^;]+);`).exec(css) || [])[1]?.trim();
+  const sombre = tenantFocus('#0B3C6E', '#1A1A1A');
+  if (contraste(hexVersRgb('#0B3C6E'), hexVersRgb('#1A1A1A')) >= SEUIL_FOCUS)
+    casse.push('fixture TF-2798 : l\'accent sombre tient déjà 3:1 sur le bandeau sombre — le cas n\'est pas rouge contre l\'ancien jeton');
+  const t8 = construireTheme(sombre);
+  const focusChoisi = jeton(t8.css, '--focus');
+  for (const [nom, fond] of Object.entries(t8.focus.fonds)) {
+    const r = hexVersRgb(focusChoisi) && contraste(hexVersRgb(focusChoisi), hexVersRgb(fond));
+    if (!(r >= SEUIL_FOCUS)) casse.push(`TF-2798 : le jeton de focus ${focusChoisi} rend ${r ? r.toFixed(2) : 'une valeur non mesurable'}:1 sur ${nom} (${fond}), moins de ${SEUIL_FOCUS}:1`);
+  }
+  if (focusChoisi === '#0B3C6E') casse.push('TF-2798 : le thème garde l\'accent comme jeton de focus alors qu\'il ne tient pas 3:1 sur le bandeau');
+  // VERT : un accent qui tient déjà 3:1 partout reste l'accent — le thème d'un tenant sans défaut ne bouge pas.
+  const sain = tenantFocus('#0B3C6E', '#F2F2F2');
+  if (jeton(construireTheme(sain).css, '--focus') !== '#0B3C6E')
+    casse.push('TF-2798 : un accent qui tenait déjà 3:1 sur tous les fonds a été modifié sans raison');
+  // ROUGE sincère : un bandeau noir, un fond gris moyen et le panneau blanc : aucune couleur ne tient 3:1 sur les trois. Le thème DIT
+  // qu'il ne peut pas, au lieu de se déclarer conforme.
+  const impossible = construireTheme(tenantFocus('#0B3C6E', '#000000', '#808080'));
+  if (!impossible.focus.impossible || !messagesFocus(impossible.focus).some((l) => /aucune couleur ne tient 3:1/.test(l)))
+    casse.push('TF-2798 : des fonds où aucune couleur ne tient 3:1 sortent sans que le thème le dise');
+
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(casse.length
     ? 'SELF-TEST FAIL : ' + casse.join(' · ')
-    : "Self-test build-theme : 5/5 PASS — typographie explicite du tenant priorisée sur un DESIGN.md "
+    : "Self-test build-theme : 8/8 PASS — typographie explicite du tenant priorisée sur un DESIGN.md "
       + "de scaffold (TF-1000) · repli sur DESIGN.md intact quand rien n'est déclaré · "
       + `${POLICES_EMBARQUEES.length} face(s) incorporée(s) en base64, aucune URL (TF-1020) · `
-      + 'police manquante = génération REFUSÉE, jamais un thème muet');
+      + 'police manquante = génération REFUSÉE, jamais un thème muet · '
+      + 'jeton de focus à 3:1 sur chaque fond pour un accent sombre sur bandeau sombre (TF-2798, TF-3021), accent sain intact, '
+      + 'fonds sans solution DITS');
   return casse.length ? 1 : 0;
 }
 

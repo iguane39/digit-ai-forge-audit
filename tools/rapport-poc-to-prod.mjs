@@ -30,6 +30,7 @@ import {
   faviconDataUri, adapterCanevasCss, adapterCanevasHtml,
 } from './rapport-engine.mjs';
 import { adapterDbSchema, renderDbSchema, renderDbLegend, CANEVAS_CSS, CANEVAS_FIT_JS } from './canevas-modele-donnees.mjs';
+import { choisirFocus } from './focus-contraste.mjs';
 import { renderSchemaArchitecture, calculerSchema, SCHEMA_CSS } from './schema-architecture.mjs';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -529,6 +530,13 @@ export function cssSombre(themeCss) {
     return [k, versHex(luminance(c) > 0.45 ? melanger(encre, NOIR, 0.1) : melanger(c, BLANC, 0.45))];
   });
   const clairs = Object.entries(j);
+  // TF-2798 : le jeton de focus du thème sombre se CHOISIT aussi, sur les fonds sombres (`build-theme` le fait pour le clair).
+  const parJeton = Object.fromEntries(sombres);
+  if (parJeton['--focus'] && parJeton['--accent']) {
+    const fonds = Object.fromEntries(['--bg', '--panel', '--brand-bg'].filter((k) => parJeton[k]).map((k) => [k, parJeton[k]]));
+    const i = sombres.findIndex(([k]) => k === '--focus');
+    sombres[i] = ['--focus', choisirFocus(parJeton['--accent'], fonds).couleur];
+  }
   return `:root[data-theme="dark"]{color-scheme:dark;${sombres.map(([k, v]) => `${k}:${v};`).join('')}}\n`
     + `@media print{:root,:root[data-theme="dark"]{${clairs.map(([k, v]) => `${k}:${v};`).join('')}}}`;
 }

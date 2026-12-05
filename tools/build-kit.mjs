@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { ROOT, rel, loadTenant, loadJson, loadYaml, valeurDossierOuUsage } from './lib.mjs';
 import { createZip } from './ziplib.mjs';
 import { coherenceJs, lireGabarit } from './rapport-poc-to-prod.mjs';
+import { MOTIF_RELECTURE } from './texte-corrompu.mjs';
 
 const tenantYaml = process.argv[2];
 const USAGE = 'Usage: node tools/build-kit.mjs <tenant.yaml> [--kind audit|compliance|both] [--out <dir>]';
@@ -62,7 +63,11 @@ const verifierStandalone = [
   'const errors = [];',
   "const ph = raw.match(/\\{\\{[^}]+\\}\\}|__TODO__|À COMPLÉTER/g) ?? [];",
   "if (ph.length) errors.push(`${ph.length} placeholder(s) résiduel(s) — ex: ${ph.slice(0, 3).join(', ')}`);",
-  "const got = (data.dimensions ?? []).map(d => d.id);",
+  // TF-2797 : texte corrompu par un mauvais encodage (UTF-8 relu en Windows-1252, U+FFFD), refusé aussi par le vérificateur du kit.
+  `const CORROMPU = [new RegExp(${JSON.stringify(MOTIF_RELECTURE.source)}, 'g'), new RegExp('\\uFFFD', 'g')];`,
+  'const nbCorrompu = CORROMPU.reduce((n, re) => n + (JSON.stringify(data).match(re) ?? []).length, 0);',
+  'if (nbCorrompu) errors.push(`${nbCorrompu} séquence(s) de texte corrompu (UTF-8 relu en Windows-1252 ou caractère de remplacement U+FFFD) — régénérer le fichier en UTF-8, jamais le diffuser ainsi (TF-2797)`);',
+  "const got =(data.dimensions ?? []).map(d => d.id);",
   'for (const d of DIMS) if (!got.includes(d)) errors.push(`dimension manquante: ${d}`);',
   'for (const d of data.dimensions ?? []) {',
   "  if (!(d.score >= 1 && d.score <= 5) && d.applicability !== 'off') errors.push(`${d.id}: score invalide ou absent (${d.score})`);",
@@ -114,7 +119,7 @@ const initStandalone = [
 // modules DANS L'ORDRE de leurs dépendances, chacun dans sa fonction (aucune collision de noms entre modules), et le
 // gabarit comme le bloc de cohérence partent en constantes. Tout motif attendu qui manque dans une source LÈVE : une
 // source qui change sans que le bundler suive casse la fabrication du kit, jamais le kit chez le client.
-const MODULES_AUTONOME = ['table-filters.mjs', 'canevas-modele-donnees.mjs', 'rapport-engine.mjs', 'schema-architecture.mjs', 'rapport-poc-to-prod.mjs'];
+const MODULES_AUTONOME = ['table-filters.mjs', 'canevas-modele-donnees.mjs', 'rapport-engine.mjs', 'schema-architecture.mjs', 'focus-contraste.mjs', 'rapport-poc-to-prod.mjs'];
 const LECTURES_REMPLACEES = {
   'rapport-poc-to-prod.mjs': [
     ["fs.readFileSync(fichier, 'utf8')", 'GABARIT_EMBARQUE'],

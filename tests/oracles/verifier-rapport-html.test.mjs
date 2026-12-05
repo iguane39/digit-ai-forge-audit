@@ -185,3 +185,39 @@ test('TF-1738 — rapport sans :root de jetons → exit 1 (socle HTML)', () => {
   assert.equal(r.status, 1, 'un rapport sans jetons :root est passé : ' + r.stdout);
   assert.match(r.stderr, /:root/);
 });
+
+// TF-2800 (Produit-87, RT-3 du 23/11/2026) — le contrôle G jugeait le successeur d'un composant déprécié sur la LIGNE rendue,
+// dont la colonne Reco n'affiche que `reco_flag` : 20 avertissements « sans successeur nommé » étaient faux, la reco de chacun
+// commençant par « Remplacer ». Il lit désormais les données embarquées (`remplacant`, `reco`), comme la porte du client.
+// Fixture rouge : un composant déprécié SANS successeur reste signalé ; fixtures vertes : successeur par `remplacant`, et reco
+// « Remplacer … » sans `remplacant`. Les trois se jugent dans UN rendu, par le nom du composant dans l'avertissement.
+function avertissementsDeprecies(composants) {
+  const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'rapport-data-valid.json'), 'utf8'));
+  data.composants = composants;
+  const dossierData = fs.mkdtempSync(path.join(os.tmpdir(), 'tf2800-'));
+  const f = path.join(dossierData, 'rapport-data.json');
+  const html = path.join(dossierData, 'rapport.html');
+  fs.writeFileSync(f, JSON.stringify(data), 'utf8');
+  const g = node([path.join(ROOT, 'tools', 'build-rapport.mjs'), f, '--tenant', path.join(ROOT, 'config', 'tenants', 'exemple', 'tenant.yaml'), '--out', html]);
+  assert.equal(g.status, 0, g.stderr);
+  const r = node([TOOL, html, '--sans-oracles-design']);
+  assert.equal(r.status, 0, r.stderr);
+  return r.stderr.split('\n').filter((l) => /déprécié sans successeur nommé/.test(l));
+}
+const deprecie = (nom, extra) => ({ nom, version_resolue: '1.0.0', version_actuelle: '2.0.0', statut: 'reco_deprecie', reco_flag: 'Oui', perimetre: 'direct', ...extra });
+
+test('TF-2800 — déprécié AVEC successeur (remplacant, ou reco « Remplacer … ») : aucun avertissement ; SANS successeur : signalé, lui seul', () => {
+  const avertissements = avertissementsDeprecies([
+    deprecie('paquet-a', { remplacant: 'paquet-a2', reco: 'Paquet déprécié — remplacer par paquet-a2 (cf. message npm)' }),
+    deprecie('paquet-b', { reco: 'Remplacer paquet-b par paquet-b2 avant la mise en production' }),
+    deprecie('paquet-c', { remplacant: null, reco: 'Paquet déprécié, aucun successeur nommé — chercher une alternative maintenue ou retirer' }),
+  ]);
+  assert.equal(avertissements.length, 1, `attendu 1 avertissement (paquet-c), obtenu ${avertissements.length} : ${avertissements.join(' | ')}`);
+  assert.match(avertissements[0], /paquet-c/);
+});
+
+test('TF-2800 — l\'ancien avertissement reste un vrai positif : un composant déprécié sans aucune reco ni remplaçant est signalé', () => {
+  const avertissements = avertissementsDeprecies([deprecie('paquet-d', {})]);
+  assert.equal(avertissements.length, 1);
+  assert.match(avertissements[0], /paquet-d/);
+});

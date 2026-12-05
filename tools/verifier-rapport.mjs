@@ -5,7 +5,9 @@
 // verdicts complets sur toutes les règles applicables. Gate BLOQUANT avant diffusion.
 // Usage: node tools/verifier-rapport.mjs <rapport-data.json> [--tenant <tenant.yaml>]
 import fs from 'node:fs';
+import path from 'node:path';
 import { rel, loadJson, loadYaml, loadTenant, valeurFichierOuUsage } from './lib.mjs';
+import { sequencesCorrompues, cheminsCorrompus, messageTexteCorrompu } from './texte-corrompu.mjs';
 import { STR } from './rapport-engine.mjs';
 import { STYLES_CANEVAS } from './canevas-modele-donnees.mjs';
 
@@ -18,6 +20,14 @@ const tenant = tenantArg !== undefined ? loadTenant(tenantArg).cfg : null;
 const errors = [];
 const raw = fs.readFileSync(file, 'utf-8');
 const data = JSON.parse(raw);
+
+// 0. Texte corrompu par un mauvais encodage (TF-2797, récidive de TF-2604) : un octet UTF-8 relu en Windows-1252 (« Ã© » pour
+// « é »), ou le caractère de remplacement U+FFFD, est refusé dans les données avant tout rendu. Le 23/11/2026 un rapport est
+// parti avec 6 273 séquences (2 696 dans ce fichier) : aucun autre contrôle de ce vérificateur ne lit le texte.
+{
+  const corrompu = sequencesCorrompues(JSON.stringify(data));   // les données décodées : une écriture « \u00c3\u00a9 » du JSON ne passe pas à côté
+  if (corrompu.total) errors.push(messageTexteCorrompu(path.basename(file), corrompu, { chemins: cheminsCorrompus(data) }));
+}
 
 // 1. Zéro placeholder résiduel
 const placeholders = raw.match(/\{\{[^}]+\}\}|__TODO__|À COMPLÉTER/g) ?? [];

@@ -40,6 +40,34 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **Le thème d'un tenant choisit son jeton de focus pour qu'il tienne 3:1 sur chaque fond** (05/12/2026, TF-2798, TF-3021,
+  récidive de TF-1660, TF-1719, TF-1723, TF-1733, TF-1816) — le gabarit POC-to-Prod posait `--focus-anneau: 2px solid
+  var(--accent)` ; un tenant à accent sombre sur bandeau sombre (`--brand-bg`) rendait un anneau sous 3:1, `oracle-tokens` T8
+  refusait tout rapport de ce tenant (1,97:1 relevé le 23/11, le 26/11 et le 01/12/2026), et les données d'un audit ne
+  peuvent pas corriger un thème. `build-theme` pose un jeton `--focus` : l'accent quand il tient 3:1 sur chaque fond du thème
+  (`--bg`, `--panel`, `--brand-bg`), sinon la teinte la plus proche (mélange vers le noir ou le blanc, calcul WCAG de la règle
+  T8) qui les tient tous ; si aucune couleur ne les tient tous, il le DIT (`messagesFocus`) au lieu de se déclarer conforme.
+  Le thème sombre calculé par `cssSombre` choisit le sien sur les fonds sombres. Le gabarit lit `var(--focus, var(--accent))`
+  et passe en 1.0.3 (`gabarits-versions.json` réenregistré). Nouveau module `tools/focus-contraste.mjs`, embarqué dans le rendu
+  autonome du kit. Mesuré sur un tenant FICTIF (accent #0B3C6E, bandeau #1A1A1A) : 1,56:1 refusé avant, jeton #466B91 à 3,13:1
+  et `verifier-rapport-html` diffusable après. `build-theme --self-test` passe à 8 cas (accent sombre sur bandeau sombre, accent
+  sain intact, fonds sans solution dits) ; `tests/oracles/rapport-theme-focus.test.mjs` (8 cas), dont la fixture rouge jouée sur
+  l'ancien jeton (refus T8 exact) et la porte de rendu jouée sur le nouveau.
+- **Le texte corrompu par un mauvais encodage se refuse dans les vérificateurs de rapport** (05/12/2026, TF-2797, récidive de
+  TF-2604) — le 23/11/2026 un rapport est parti avec 6 273 séquences UTF-8 relues en Windows-1252 (2 696 dans
+  `rapport-data.json`), `verifier-rapport`, `verifier-rapport-html` et la porte du client rendant PASS. Nouveau module
+  `tools/texte-corrompu.mjs` : une tête U+00C3, U+00C2, U+00E2, U+00F0 ou U+00C5 suivie d'un octet de continuation relu (U+0080 à
+  U+00BF ou l'un des 27 caractères de Windows-1252 pour 0x80-0x9F), et U+FFFD. `verifier-rapport` juge les données décodées et
+  nomme les champs touchés ; `verifier-rapport-html` juge le rendu ; le vérificateur autonome du kit refuse aussi. Zéro faux
+  positif sur 441 fichiers du dépôt (français accentué, capitales avant ponctuation, guillemets français). Fixture
+  `tests/fixtures/rapport-data-texte-corrompu.json` (le trajet `Get-Content` puis `Set-Content` rejoué), 10 cas dans
+  `tests/oracles/texte-corrompu.test.mjs`. `oracle-caracteres-controle` (forge-design) et la porte du client ne sont pas de ce dépôt.
+- **Le contrôle G de `verifier-rapport-html` lit le successeur d'un composant déprécié dans les données embarquées** (05/12/2026,
+  TF-2800) — la colonne Reco ne rend que `reco_flag` : 20 avertissements « déprécié sans successeur nommé » étaient faux sur le
+  rapport du 23/11/2026, la reco de chacun commençant par « Remplacer ». Le successeur est nommé quand `remplacant` l'est, ou
+  quand `reco` dit de remplacer sans dire « aucun successeur » (le texte de `maj-versions` pour un paquet sans successeur
+  contient « alternative » : il reste signalé). Mesuré sur 3 composants dépréciés : 3 avertissements avant, 1 après (le vrai).
+  2 cas dans `tests/oracles/verifier-rapport-html.test.mjs`.
 - **Les canevas Markdown de fiche et de banc de preuves ne portent plus de trou que FS1 ne lit pas** (16/11/2026, TF-2592,
   récidive de TF-2582) — FS1 ne lit que les `{{…}}` de 80 caractères au plus ; TF-2582 avait ramené le trou du squelette HTML
   dans cette borne, pas ceux des canevas. Mesuré avant correction (trous de plus de 80 caractères entre `{{` et `}}`) : 6 dans

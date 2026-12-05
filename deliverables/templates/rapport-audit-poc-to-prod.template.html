@@ -48,7 +48,7 @@
   --r-violet:color-mix(in srgb,var(--accent) 55%,var(--fatal));--r-violet-fond:color-mix(in srgb,var(--r-violet) 7%,var(--panel));--r-violet-trait:color-mix(in srgb,var(--r-violet) 22%,var(--panel));--r-violet-encre:color-mix(in srgb,var(--r-violet) 60%,var(--txt));
   --r-titre:var(--font-head,var(--font-body));--r-texte:var(--font-body);--r-mono:var(--font-mono);
   --schema-fond:color-mix(in srgb,var(--bg) 55%,var(--panel));
-  --focus-anneau:2px solid var(--accent);--focus-decalage:2px;
+  --focus-anneau:2px solid var(--focus,var(--accent));--focus-decalage:2px;
   --gouttiere:clamp(1.5rem,1.25vw,3rem);--dur-1:.15s;--ease:cubic-bezier(.2,0,0,1);
 }
 {{CSS_FAMILLES}}
@@ -516,7 +516,7 @@ footer.ecarts li{margin:4px 0}
 
   <footer class="report-footer">
 {{PIED}}
-    <p class="rf-gabarit">Gabarit : gd-rapport-audit-poc-to-prod · version du gabarit 1.0.2</p>
+    <p class="rf-gabarit">Gabarit : gd-rapport-audit-poc-to-prod · version du gabarit 1.0.3</p>
   </footer>
 
 </div>

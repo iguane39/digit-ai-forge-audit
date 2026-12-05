@@ -27,6 +27,7 @@ import { jugerForme } from './verifier-forme-rapport.mjs';
 // TF-1737 : le check 10 juge aussi la STABILITÉ de la version actuelle, avec le prédicat même du
 // producteur (une seule source, CONTRIBUTING des oracles) — jamais une regex recopiée.
 import { isPrerelease } from '../oracles/maj-versions.mjs';
+import { sequencesCorrompues, messageTexteCorrompu } from './texte-corrompu.mjs';
 
 const USAGE = 'Usage: node tools/verifier-rapport-html.mjs <rapport.html> [--design-root <forge-design>] [--sans-oracles-design] [--tenant <tenant.yaml>]';
 const file = process.argv[2];
@@ -60,6 +61,12 @@ const cmpVer = (a, b) => {
 /** Texte visible d'un fragment HTML (les contrôles de lisibilité portent sur ce que le lecteur lit). */
 const txt = (s) => String(s ?? '').replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim();
 
+// TF-2797 (récidive de TF-2604) : un rendu qui porte du texte corrompu par un mauvais encodage (UTF-8 relu en Windows-1252,
+// ou U+FFFD) n'est pas diffusable — le 23/11/2026, 6 273 séquences sont parties dans un rapport que cette porte laissait passer.
+{
+  const corrompu = sequencesCorrompues(h);
+  if (corrompu.total) errors.push(messageTexteCorrompu('le rendu', corrompu));
+}
 const ph = h.match(/\{\{[^}]+\}\}/g) ?? [];
 if (ph.length) errors.push(`${ph.length} placeholder(s) résiduel(s) — ex: ${[...new Set(ph)].slice(0, 3).join(', ')}`);
 if (!/class="gate (std|maj|fatal)"/.test(h)) errors.push('bandeau de verdict gate absent');
@@ -304,6 +311,21 @@ if (sandbox && typeof sandbox.buildRemediationPlan === 'function') {
 // Contrat partagé avec l'oracle de fraîcheur : pour ces statuts, une version de registre
 // n'est pas applicable — l'exiger produirait un faux avertissement sur une donnée juste.
 const STATUTS_VERSION_NA = new Set(['hors_registre', 'reco_deprecie', 'non_verifie']);
+// TF-2800 : la colonne « Reco » du tableau n'affiche que `reco_flag` (« Oui » ou un tiret) : le successeur d'un composant déprécié
+// n'est PAS dans la ligne rendue. Il se lit dans les données embarquées (COMPOSANTS : `remplacant`, `reco`), comme le fait la porte du
+// client. Le 23/11/2026, 20 avertissements « déprécié sans successeur nommé » étaient faux : chaque reco commençait par « Remplacer ».
+const composantsEmbarques = (() => {
+  const m = /^\s*const COMPOSANTS = (\[.*\]);\s*$/m.exec(h);
+  if (!m) return new Map();
+  try { return new Map(JSON.parse(m[1]).map((c) => [String(c.nom ?? ''), c])); } catch { return new Map(); }
+})();
+/** Le successeur d'un composant déprécié est nommé quand `remplacant` l'est, ou quand `reco` dit de remplacer (jamais « aucun successeur »). */
+function successeurNomme(c, ligneRendue) {
+  if (!c) return /remplac|alternative/i.test(ligneRendue);   // aucune donnée embarquée pour ce nom : la seule lecture possible est la ligne
+  if (String(c.remplacant ?? '').trim()) return true;
+  const reco = String(c.reco ?? '');
+  return /remplac|alternative/i.test(reco) && !/aucun successeur/i.test(reco);
+}
 for (const m of h.matchAll(/<tr>(?:(?!<\/tr>)[\s\S])*?<\/tr>/g)) {
   const row = m[0];
   if (!/t-__composants|<\/td>/.test(row)) continue;
@@ -311,7 +333,7 @@ for (const m of h.matchAll(/<tr>(?:(?!<\/tr>)[\s\S])*?<\/tr>/g)) {
   if (cells.length !== 6) continue;
   const [nom, resolue, actuelle, statut, reco] = cells;
   if (STATUTS_VERSION_NA.has(statut)) {
-    if (statut === 'reco_deprecie' && !/remplac|alternative/i.test(row))
+    if (statut === 'reco_deprecie' && !successeurNomme(composantsEmbarques.get(nom.replace(/^[▸▾▶►\s]+/, '')), row))
       warnings.push(`composant « ${nom} » déprécié sans successeur nommé`);
   } else if (!actuelle || actuelle === '—') {
     warnings.push(`composant « ${nom} » : statut « ${statut} » exige une version actuelle résolue, absente`);
