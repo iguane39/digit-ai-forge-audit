@@ -45,6 +45,25 @@ export function porteDuStandard({ cfg, tenantDir, option } = {}) {
 }
 
 /**
+ * La fiche sécurité publiée par le client (TF-2799) : `standard_client.fiche` du tenant, `{ gabarit, trigramme }`. Rend
+ * { declaree: false } sans déclaration ; { declaree: true, gabarit, trigramme } sinon (`gabarit` : chemin absolu ou null).
+ * Un gabarit déclaré dont le fichier n'existe pas LÈVE : un modèle annoncé qu'on ne peut pas lire n'est pas un « sans objet ».
+ * Le trigramme est celui du PROJET, lu ici et nulle part en dur.
+ */
+export function ficheDuStandard({ cfg, tenantDir } = {}) {
+  const f = cfg?.standard_client?.fiche;
+  if (!f || (!f.gabarit && !f.trigramme)) return { declaree: false };
+  let gabarit = null;
+  if (f.gabarit) {
+    gabarit = path.resolve(tenantDir ?? process.cwd(), String(f.gabarit));
+    if (!fs.existsSync(gabarit) || !fs.statSync(gabarit).isFile())
+      throw new Error(`gabarit de fiche du client introuvable : ${gabarit} (standard_client.fiche.gabarit du tenant). `
+        + 'Un modèle déclaré qu\'on ne peut pas lire n\'est pas un standard sans objet : corriger le chemin ou retirer la déclaration.');
+  }
+  return { declaree: true, gabarit, trigramme: f.trigramme ?? null };
+}
+
+/**
  * Joue la porte du client sur le rapport. Rend { conforme, code, sortie, lignes, relayees, delaiDepasse } ; `sortie` = les
  * dernières lignes (stdout + stderr) relayées telles quelles, `lignes` = le total produit par la porte — la borne se dit.
  */

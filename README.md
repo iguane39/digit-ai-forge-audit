@@ -114,6 +114,10 @@ node oracles/verifier-fiche-securite.mjs <fiche.html> [--seuil-texte 300] [--san
 #   (ligne « Version déployée », « Version de l'application » ou « Projet / application ») est la
 #   derniere etiquette DEPLOYEE, que la chaine de qualification donne par `--etiquette-deployee` ;
 #   sans elle FS12 n'est pas jouee et le dit dans non_juge. `--self-test` : 26 cas a double sens.
+#   TF-2799 : `--gabarit <modele-du-client.html>` juge FS1, FS2, FS4, FS5 et FS9 CONTRE le modele de fiche que
+#   le client publie (garde tous les controles de fond) ; `--trigramme <TRI>` exige le trigramme du PROJET en FS3.
+#   Le tenant les declare (`standard_client.fiche: { gabarit, trigramme }`) :
+node tools/verifier-fiche-client.mjs <fiche.html> --tenant <tenant.yaml> [--sans-pdf]   # lit la declaration et joue l'oracle
 node oracles/verifier-pdf.mjs <fichier.pdf> --format A4 --apres <ms> --source <html>
 #   ON RELIT LE FICHIER, ON NE CROIT PAS LA COMMANDE. P1 complet (%%EOF) · P2 format lu dans
 #   /MediaBox · P3 pages comptees · P4 FRAICHEUR — c'est P4 qui attrape le verrou Windows, ou une

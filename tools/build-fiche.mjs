@@ -39,13 +39,24 @@ export const GABARIT_ID = 'gd-fiche-securite-auditcore';
 export const GABARIT_VERSION = '1.1.1';
 
 const tenantYaml = process.argv[2];
-const USAGE = 'Usage: node tools/build-fiche.mjs <tenant.yaml> [--data <fiche-data.json>] (--produit <racine> | --out <fichier.html>) [--sans-pdf]';
+const USAGE = 'Usage: node tools/build-fiche.mjs <tenant.yaml> [--data <fiche-data.json>] (--produit <racine> | --out <fichier.html>) [--trigramme <TRI>] [--sans-pdf]';
 if (!tenantYaml) { console.error(USAGE); process.exit(2); }
 const { cfg, tenantDir } = loadTenant(tenantYaml);
 // TF-2131 : la valeur de --data et de --out est un fichier, jamais une autre option.
 const dataArg = valeurFichierOuUsage(process.argv, '--data', USAGE);
 const outArg = valeurFichierOuUsage(process.argv, '--out', USAGE);
 const data = dataArg !== undefined ? loadJson(path.resolve(dataArg)) : {};
+// TF-2799 : le trigramme de la référence (`<TRI>-SEC-DEV-…`) est celui du PROJET, que le client exige dans son prompt (« PRM-SEC-DEV »),
+// et non le code du tenant (« NH-SEC-DEV » imprimé tel quel le 23/11/2026). Il vient de l'option `--trigramme`, sinon des données de la
+// fiche (`trigramme`), sinon de la déclaration du tenant (`standard_client.fiche.trigramme`) ; sans aucun des trois, le code du tenant
+// reste le repli historique. Jamais une valeur écrite en dur ici.
+const trigrammeArg = valeurFichierOuUsage(process.argv, '--trigramme', USAGE);
+const trigramme = trigrammeArg ?? data.trigramme ?? cfg.standard_client?.fiche?.trigramme ?? cfg.tenant.short_code;
+if (!/^[A-Z0-9]{2,6}$/.test(String(trigramme))) {
+  console.error(`Trigramme « ${trigramme} » refusé : 2 à 6 majuscules ou chiffres attendus (forme de la référence <TRI>-SEC-<ENV>-<AAAAMMJJ><indice>).`);
+  console.error(USAGE);
+  process.exit(2);
+}
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const LEGENDE_PH = 'les champs affichés en <span class="ph">chasse fixe</span> restent à compléter.';
 const V = (k, ph) => data[k] !== undefined ? esc(data[k]) : `<span class="ph">{{${ph ?? k}}}</span>`;
@@ -87,7 +98,7 @@ const htmlAvec = (jour, indice) => {
   // le nom du fichier et la référence imprimée DANS la fiche divergeaient donc en silence, et la
   // divergence ne se voit qu'en ouvrant les deux. Elle se dérive maintenant du MÊME couple
   // (jour, indice) que le nom de sortie — il n'y a plus deux sources à tenir d'accord.
-  const ref = `${cfg.tenant.short_code}-SEC-DEV-${jour}${indice}`;
+  const ref = `${trigramme}-SEC-DEV-${jour}${indice}`;
   const page = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="destinataire" content="humain">
 <title>${esc(cfg.tenant.name)} — Fiche sécurité de mise à disposition (DEV)</title><style>${themeCss}
@@ -237,7 +248,7 @@ const html = htmlAvec(jour, indice);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html, 'utf-8');
 console.log(`✔ fiche sécurité: 8 sections ${dataArg !== undefined ? '(remplie)' : '(squelette à compléter)'} `
-  + `— réf. ${cfg.tenant.short_code}-SEC-DEV-${jour}${indice} → ${out}`);
+  + `— réf. ${trigramme}-SEC-DEV-${jour}${indice} → ${out}`);
 
 // ---- LES DEUX FORMATS DANS LA MEME PASSE (TF-0506) — ET LE PDF EST *IMPRIMÉ* (TF-0700) ----
 //

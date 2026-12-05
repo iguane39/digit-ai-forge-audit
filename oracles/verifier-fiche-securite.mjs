@@ -68,7 +68,12 @@
  *
  *   node oracles/verifier-fiche-securite.mjs <fiche.html> [--seuil-texte N] [--sans-pdf]
  *                                            [--etiquette-deployee <x.y.z>] [--json-only]
+ *                                            [--gabarit <modele-du-client.html>] [--trigramme <TRI>]
  *   node oracles/verifier-fiche-securite.mjs --self-test
+ *
+ *   TF-2799 · `--gabarit` juge FS1, FS2, FS4, FS5 et FS9 CONTRE le modèle de fiche que le client publie (ses sections, ses lignes
+ *   d'URL, la largeur de sa colonne d'intitulés, son identifiant) et garde tous les contrôles de fond ; `--trigramme` exige que la
+ *   référence porte le trigramme du PROJET (FS3). Le tenant les déclare (`standard_client.fiche`) : `tools/verifier-fiche-client.mjs`.
  *
  * Verdicts : PASS (exit 0, DIFFUSABLE) · FAIL (exit 1) · SKIP motivé (exit 2, rien à juger).
  */
@@ -182,6 +187,47 @@ const sansPreVersion = (v) => v.split('-')[0].split('.').map(Number);
 /** Négatif si `a` précède `b`, positif si elle la suit, 0 si les trois composantes sont égales. */
 const comparer = (a, b) => { const x = sansPreVersion(a), y = sansPreVersion(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 
+/**
+ * LE GABARIT PUBLIÉ PAR LE CLIENT (TF-2799). Un client publie parfois son propre modèle de fiche. Rempli au modèle du client
+ * (Compliance Pack, 23/11/2026), il échouait à FS1 (un `{{…}}` dans le SCRIPT du modèle), FS2 (le modèle numérote autrement et
+ * n'a pas huit sections), FS4 (la ligne d'URL a un autre intitulé), FS5 (colonne d'intitulés à 32 % dans le modèle) et FS9 (le
+ * modèle ne porte pas d'identifiant `gd-`) : cinq échecs de FORME sans remède côté produit. Avec `--gabarit <modèle.html>`, ces cinq
+ * règles se jugent CONTRE le modèle ; les règles de FOND restent celles d'AuditCore, inchangées : FS3 (référence), FS3bis, FS6,
+ * FS7 (PDF), FS8, FS10, FS11 (le bloc doctrinal TF-0563), FS12. Lecture du modèle, sans rien supposer de plus que ce qu'il porte.
+ */
+const RE_TROU = /\{\{\s*([^}]{0,80}?)\s*\}\}/g;
+const normaliser = (s) => texteDe(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+/** Les titres numérotés d'un document (« 1 · Titre », « 1. Titre », « 2) Titre »), de `h1` à `h6`, sans leur numéro. */
+export function sectionsNumerotees(html) {
+  const vues = [];
+  for (const m of String(html).matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)) {
+    const t = texteDe(m[2]).match(/^(\d+)\s*[·.):\-–—]?\s*(.*)$/);
+    if (t) vues.push({ n: Number(t[1]), titre: t[2], cle: normaliser(t[2]) });
+  }
+  return vues;
+}
+/** La largeur de la colonne d'intitulés en pourcentage (`th`, `th.<classe>` ou `td.k`), `NaN` si elle n'est pas déclarée. */
+export function largeurIntitules(html) {
+  const largeurDe = (balise) => (new RegExp(`(?:^|[{};,\\s])${balise}\\s*(?:,[^{}]*)?\\{[^}]*\\bwidth\\s*:\\s*([\\d.]+)%`, 'i')
+    .exec(html) || [])[1];
+  return Number(largeurDe('th(?:\\.[\\w-]+)?') ?? largeurDe('td\\.k'));
+}
+/** Ce que le modèle du client porte, lu une fois : trous de son script, sections numérotées, lignes d'URL, largeur, identité. */
+export function lireModeleClient(fichier) {
+  const html = fs.readFileSync(fichier, 'utf8');
+  const trousScript = new Set();
+  for (const b of html.matchAll(/<script\b[\s\S]*?<\/script>/gi)) for (const m of b[0].matchAll(RE_TROU)) trousScript.add(m[0]);
+  const intitulesUrl = new Set();
+  for (const l of lignesDeChamps(html))
+    if (RE_URL.test(texteDe(l.valeur)) || /\b(url|lien|link)\b/i.test(l.intitule)) intitulesUrl.add(normaliser(l.intitule));
+  const id = RE_GABARIT_ID.exec(html);
+  return {
+    fichier: path.resolve(fichier), trousScript, sections: sectionsNumerotees(html), intitulesUrl,
+    largeur: largeurIntitules(html), fixe: /table-layout\s*:\s*fixed/i.test(html),
+    idGabarit: id ? id[1] : null, versionRendue: RE_VERSION_GABARIT.test(html),
+  };
+}
+
 /** Le PDF de diffusion attendu à côté d'un HTML de référence : même nom, même indice. */
 export const pdfDe = (html) => String(html).replace(/\.html?$/i, '') + '.pdf';
 /** `… - 20260902c.html` → `20260902c` ; `null` si le nom n'est pas daté. */
@@ -191,14 +237,23 @@ export const indiceDe = (nom) => (/(\d{8}[a-z])(?=\.[A-Za-z0-9]+$|$)/.exec(path.
  * Juge une fiche. Rend `{ verdict, findings, non_juge }` — la forme commune des oracles du dépôt.
  * Aucune sortie, aucun `process.exit` : c'est ce qui rend l'auto-test possible.
  */
-export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etiquetteDeployee = null } = {}) {
+export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etiquetteDeployee = null, gabarit = null, trigramme = null } = {}) {
   const F = [];
   const add = (statut, regle, message) => F.push({ statut, regle, message });
   const html = fs.readFileSync(fiche, 'utf8');
   const lignes = lignesDeChamps(html);
+  // TF-2799 : le modèle publié par le client (`--gabarit`), lu une fois ; absent, les règles de forme sont celles d'AuditCore.
+  const modele = gabarit ? lireModeleClient(gabarit) : null;
+  const nomModele = modele ? `gabarit du client (${path.basename(modele.fichier)})` : null;
 
   // ── FS1 · zéro placeholder résiduel ──────────────────────────────────────────────────────
-  const trous = [...html.matchAll(/\{\{\s*([^}]{0,80}?)\s*\}\}/g)].map((m) => m[1]);
+  // Avec le gabarit du client, un `{{…}}` que son SCRIPT porte lui-même est du code du modèle, pas un trou : il est écarté
+  // seulement dans un `<script>` de la fiche et seulement s'il figure à l'identique dans un `<script>` du modèle. Un trou dans le
+  // corps du document reste un trou.
+  const htmlSansCodeDuModele = modele
+    ? html.replace(/<script\b[\s\S]*?<\/script>/gi, (bloc) => bloc.replace(RE_TROU, (m) => (modele.trousScript.has(m) ? '' : m)))
+    : html;
+  const trous = [...htmlSansCodeDuModele.matchAll(RE_TROU)].map((m) => m[1]);
   if (trous.length) {
     add('FAIL', 'FS1', `${trous.length} placeholder(s) non renseigné(s) : ${[...new Set(trous)].slice(0, 6).join(', ')}`
       + (trous.length > 6 ? '…' : '') + '. Un livrable ne se diffuse pas avec ses trous — et la fiche '
@@ -209,9 +264,21 @@ export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etique
 
   // ── FS2 · les 8 sections du canevas ──────────────────────────────────────────────────────
   // Numérotées plutôt que nommées : un tenant renomme ses sections, il n'en supprime pas.
+  // TF-2799 : avec le gabarit du client, les sections attendues sont CELLES DU MODÈLE (titres numérotés, quel que soit leur
+  // niveau, leur numérotation et leur nombre), jugées par leur titre sans numéro. Sans titre numéroté au modèle, règle d'AuditCore.
+  const sectionsDuModele = modele && modele.sections.length ? modele.sections : null;
   const vues = new Set([...html.matchAll(/<h2[^>]*>\s*(\d+)\s*[·.)-]/g)].map((m) => Number(m[1])));
   const manquantes = Array.from({ length: SECTIONS }, (_, k) => k + 1).filter((n) => !vues.has(n));
-  if (manquantes.length) {
+  if (sectionsDuModele) {
+    const presentes = new Set(sectionsNumerotees(html).map((s) => s.cle));
+    const absentes = sectionsDuModele.filter((s) => !presentes.has(s.cle));
+    if (absentes.length) {
+      add('FAIL', 'FS2', `${absentes.length} section(s) du ${nomModele} absente(s) de la fiche : ${absentes.map((s) => `${s.n} « ${s.titre} »`).join(', ')} `
+        + `(${sectionsDuModele.length - absentes.length}/${sectionsDuModele.length} vues). Une section perdue est un chapitre perdu.`);
+    } else {
+      add('PASS', 'FS2', `${sectionsDuModele.length}/${sectionsDuModele.length} sections du ${nomModele} présentes`);
+    }
+  } else if (manquantes.length) {
     add('FAIL', 'FS2', `${manquantes.length} section(s) absente(s) du canevas : ${manquantes.join(', ')} `
       + `(${vues.size}/${SECTIONS} vues). Une section perdue est un chapitre perdu, et son absence ne se `
       + 'voit pas dans un document que personne ne compare au canevas.');
@@ -241,6 +308,12 @@ export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etique
   } else if (new Set([...enTete, ...pied]).size > 1) {
     add('FAIL', 'FS3', `références DIVERGENTES dans le même document : en-tête ${enTete.join('/')} contre `
       + `pied ${pied.join('/')}. Ce défaut ne se voit qu'en ouvrant les deux bouts, et personne ne le fait.`);
+  } else if (trigramme && [...toutes].some((r) => !r.startsWith(`${trigramme}-SEC-`))) {
+    // TF-2799 : le trigramme est celui du PROJET, déclaré (`--trigramme`, `standard_client.fiche.trigramme`) ; le code du tenant
+    // imprimé à sa place (« NH-SEC-DEV » pour « PRM-SEC-DEV », 23/11/2026) fait une référence que le client ne reconnaît pas.
+    add('FAIL', 'FS3', `la référence imprimée porte un autre trigramme que celui du projet déclaré (${trigramme}) : `
+      + `${[...toutes].filter((r) => !r.startsWith(`${trigramme}-SEC-`)).join(', ')}. Le trigramme du projet vient de la déclaration, `
+      + "jamais du code du tenant.");
   } else if (envNom && envRefs.some((e) => e !== envNom)) {
     add('FAIL', 'FS3', `le nom du fichier annonce l'environnement ${envNom} et la référence imprimée DANS le `
       + `document porte ${envRefs.join('/')} (${[...toutes][0]}). Une fiche ne juge qu'un environnement : `
@@ -268,7 +341,12 @@ export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etique
   // TF-2086 : on vise la ligne qui PORTE l'URL parmi celles dont l'intitulé désigne
   // l'environnement. La PREMIÈRE ligne dont l'intitulé contient « Dev » (« Dev-team / run ») n'est
   // pas forcément celle du lien : la prendre refusait une fiche complète.
-  const lignesEnv = lignes.filter((l) => ENVIRONNEMENTS[env](l.intitule));
+  // TF-2799 : avec le gabarit du client, les lignes d'URL sont CELLES QUE LE MODÈLE DÉSIGNE (une ligne dont le modèle porte une
+  // URL, ou dont l'intitulé dit « URL », « lien » ou « link »), reconnues par leur intitulé ; la ligne « Dev-team » du modèle
+  // n'est plus prise pour elle parce que son intitulé contient « Dev ». Le modèle sans ligne d'URL laisse la règle d'AuditCore.
+  const lignesEnv = modele && modele.intitulesUrl.size
+    ? lignes.filter((l) => modele.intitulesUrl.has(normaliser(l.intitule)))
+    : lignes.filter((l) => ENVIRONNEMENTS[env](l.intitule));
   const ligneLien = lignesEnv.find((l) => RE_URL.test(l.valeur));
   if (!lignesEnv.length) {
     add('FAIL', 'FS4', `aucune ligne ne porte le lien de l'environnement ${env}. C'est la seule information `
@@ -285,11 +363,19 @@ export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etique
 
   // ── FS5 · la mise en page ne réserve pas la page à la colonne des intitulés (TF-0697) ────
   // TF-2086 : `th` nu, `th.<classe>` (modèle à `th.k{…}`) ou `td.k`, y compris en liste de sélecteurs.
-  const largeurDe = (balise) => (new RegExp(`(?:^|[{};,\\s])${balise}\\s*(?:,[^{}]*)?\\{[^}]*\\bwidth\\s*:\\s*([\\d.]+)%`, 'i')
-    .exec(html) || [])[1];
-  const largeurTh = Number(largeurDe('th(?:\\.[\\w-]+)?') ?? largeurDe('td\\.k'));
+  const largeurTh = largeurIntitules(html);
   const fixe = /table-layout\s*:\s*fixed/i.test(html);
-  if (!Number.isFinite(largeurTh)) {
+  // TF-2799 : avec le gabarit du client, la colonne d'intitulés est celle DU MODÈLE (32 % dans le modèle du 23/11/2026) : la fiche
+  // ne peut pas être plus large que lui, et `table-layout:fixed` n'est exigé que si le modèle l'a.
+  const largeurModele = modele && Number.isFinite(modele.largeur) ? modele.largeur : null;
+  if (largeurModele !== null && Number.isFinite(largeurTh)) {
+    if (largeurTh > largeurModele || (modele.fixe && !fixe)) {
+      add('FAIL', 'FS5', `colonne d'intitulés à ${largeurTh} % contre ${largeurModele} % dans le ${nomModele}${modele.fixe && !fixe ? ' et `table-layout` fixe du modèle perdu' : ''} : `
+        + 'la fiche s\'écarte de la mise en page que le client publie.');
+    } else {
+      add('PASS', 'FS5', `colonne d'intitulés à ${largeurTh} %, celle du ${nomModele} (${largeurModele} %)`);
+    }
+  } else if (!Number.isFinite(largeurTh)) {
     add('SKIP', 'FS5', "aucune largeur de colonne d'intitulés déclarée en pourcentage : la mise en page "
       + "n'est pas jugée ici (elle l'est par la mesure au moteur, hors de cet oracle).");
   } else if (largeurTh > 25 || !fixe) {
@@ -368,7 +454,12 @@ export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etique
   // ── FS9 · le document rend VISIBLEMENT son gabarit et sa version (TF-1095) ─────────────────
   const idGabarit = RE_GABARIT_ID.exec(html);
   const versionRendue = RE_VERSION_GABARIT.test(html);
-  if (!idGabarit || !versionRendue) {
+  if (modele && !modele.idGabarit) {
+    // TF-2799 : le gabarit du client ne porte pas d'identifiant `gd-…` (convention d'AuditCore, G4 du pilot) : l'exiger de la fiche
+    // la ferait refuser pour un identifiant que son propre modèle n'a pas. Écart DIT, jamais un PASS silencieux.
+    add('SKIP', 'FS9', `le ${nomModele} ne porte ni « Gabarit : gd-… » ni version rendue : FS9 n'a rien à comparer, la fiche n'est pas `
+      + 'refusée pour un identifiant que son modèle n\'a pas. La version du modèle du client se date par son nom de fichier.');
+  } else if (!idGabarit || !versionRendue) {
     const manque = [!idGabarit && "l'identifiant (« Gabarit : gd-… »)", !versionRendue && 'la « version du gabarit x.y.z »']
       .filter(Boolean).join(' ni ');
     add('FAIL', 'FS9', `le document ne rend pas ${manque} : une instance périmée reste invisible sur `
@@ -426,6 +517,11 @@ export function juger(fiche, { seuilTexte = SEUIL_TEXTE, sansPdf = false, etique
       + 'extractible, ce qui sépare une impression d\'une capture — ce n\'est pas un audit d\'accessibilité',
       'la mise en page RENDUE : FS5 lit la feuille de style, il ne mesure pas au moteur (cette mesure vit '
       + 'dans `tools/fiche-en-pdf.mjs --self-test` et dans les tests, qui ont un navigateur)',
+      ...(modele ? [
+        `FS1, FS2, FS4, FS5 et FS9 jugées CONTRE le ${nomModele} (TF-2799) : le modèle n'est pas lu pour sa VÉRITÉ mais pour sa forme — ses `
+        + 'sections numérotées, ses lignes portant une URL, la largeur de sa colonne d\'intitulés, son identifiant ; les règles de fond '
+        + '(FS3, FS3bis, FS6, FS7, FS8, FS10, FS11, FS12) restent celles d\'AuditCore, inchangées',
+      ] : []),
       ...(etiquetteDeployee == null ? [
         "FS12 (fraîcheur de la version citée) NON JOUÉE : aucune étiquette déployée donnée (`--etiquette-deployee <x.y.z>`) — "
         + 'la version que la fiche cite n\'est comparée à rien ; ni réussie ni échouée, elle n\'a pas eu lieu',
@@ -634,8 +730,20 @@ if (path.resolve(process.argv[1] ?? '') === path.resolve(fileURLToPath(import.me
     console.error(`Option --etiquette-deployee : « ${etiquette} » n'est pas une version x.y.z (« v1.13.0 » ou « 1.13.0 »).`);
     process.exit(2);
   }
+  // TF-2799 : le gabarit de fiche publié par le client, et le trigramme de projet que sa référence doit porter. Le tenant les déclare
+  // (`standard_client.fiche`) : `tools/verifier-fiche-client.mjs --tenant` les lit et les passe ici ; cet oracle reste autoportant.
+  const gabarit = opt('--gabarit');
+  if (gabarit !== null && !fs.existsSync(gabarit)) {
+    console.error(`Option --gabarit : « ${gabarit} » est introuvable.`);
+    process.exit(2);
+  }
+  const trigramme = opt('--trigramme');
+  if (trigramme !== null && !/^[A-Z0-9]{2,6}$/.test(trigramme)) {
+    console.error(`Option --trigramme : « ${trigramme} » refusé, 2 à 6 majuscules ou chiffres attendus.`);
+    process.exit(2);
+  }
   const jsonOnly = args.includes('--json-only');
-  const cible = args.find((a) => !a.startsWith('--') && /\.html?$/i.test(a));
+  const cible = args.find((a, i) => !a.startsWith('--') && /\.html?$/i.test(a) && !['--gabarit'].includes(args[i - 1]));
   if (!cible || !fs.existsSync(cible)) {
     process.stdout.write(JSON.stringify({
       oracle: 'verifier-fiche-securite', artefact: cible ? path.resolve(cible) : null, verdict: 'SKIP',
@@ -648,6 +756,7 @@ if (path.resolve(process.argv[1] ?? '') === path.resolve(fileURLToPath(import.me
     seuilTexte: opt('--seuil-texte') ? Number(opt('--seuil-texte')) : SEUIL_TEXTE,
     sansPdf: args.includes('--sans-pdf'),
     etiquetteDeployee: etiquette,
+    gabarit, trigramme,
   });
   process.stdout.write(JSON.stringify(rapport, null, jsonOnly ? 0 : 2) + '\n');
   process.exit(rapport.verdict === 'FAIL' ? 1 : 0);

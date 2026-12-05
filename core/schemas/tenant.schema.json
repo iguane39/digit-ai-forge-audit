@@ -291,7 +291,7 @@
     "standard_client": {
       "type": "object",
       "description": "TF-2144 — standard d'audit PUBLIÉ par le client (prompt, modèle, tenant, porte) quand il existe. La porte est EXIGÉE avant toute diffusion (tools/verifier-standard-client.mjs, option --tenant de verifier-rapport-html) ; absent = aucun standard déclaré, et les portes le disent.",
-      "required": ["porte"],
+      "anyOf": [{ "required": ["porte"] }, { "required": ["fiche"] }],
       "additionalProperties": false,
       "properties": {
         "porte": {
@@ -303,6 +303,24 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Arguments passés à la porte ; `{rapport}` est remplacé par le rapport HTML jugé. Défaut : [\"{rapport}\"]."
+        },
+        "fiche": {
+          "type": "object",
+          "description": "TF-2799 — fiche sécurité publiée par le client : son modèle (gabarit) et le trigramme de projet que sa référence porte. L'oracle de la fiche juge sa FORME contre ce modèle (FS1, FS2, FS4, FS5, FS9) et garde tous les contrôles de fond (tools/verifier-fiche-client.mjs).",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "gabarit": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Modèle de fiche HTML publié par le client, relatif au dossier du tenant (ou absolu)."
+            },
+            "trigramme": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{2,6}$",
+              "description": "Trigramme du PROJET dans la référence <TRI>-SEC-<ENV>-<AAAAMMJJ><indice> (jamais le code du tenant). Lu par build-fiche (--trigramme prime) et par l'oracle (FS3)."
+            }
+          }
         }
       }
     },

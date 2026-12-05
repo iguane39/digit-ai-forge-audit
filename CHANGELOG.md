@@ -40,6 +40,18 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **La fiche sécurité se juge contre le gabarit que le client publie, et son trigramme vient de la déclaration du tenant**
+  (05/12/2026, TF-2799) — une fiche remplie au modèle du client rendait FAIL à FS1, FS2, FS4, FS5 et FS9 (5 échecs de forme sans
+  remède côté produit) et `build-fiche` imprimait le code du tenant là où le client exige le trigramme du projet. Le tenant
+  déclare `standard_client.fiche: { gabarit, trigramme }` (schéma `tenant.schema.json`, `standard_client` n'exige plus `porte`
+  seule) ; `oracles/verifier-fiche-securite.mjs --gabarit <modèle> --trigramme <TRI>` juge ces cinq règles CONTRE le modèle (ses
+  sections numérotées quel que soit leur niveau, ses lignes d'URL, la largeur de sa colonne d'intitulés, l'absence d'identifiant
+  `gd-` dite en SKIP, un `{{…}}` de son script écarté) et garde tous les contrôles de fond (FS3, FS3bis, FS6, FS7, FS8, FS10,
+  FS11, FS12) ; `tools/verifier-fiche-client.mjs` lit la déclaration ; `build-fiche --trigramme <TRI>` (puis les données, puis la
+  déclaration, puis le code du tenant en repli). Modèle FICTIF `tests/fixtures/fiche-securite-modele-client-a.html` : le relevé
+  du 23/11 est rejoué à l'identique sur l'oracle d'avant (FS1 FS2 FS4 FS5 FS9 en échec, FS3 FS3bis FS8 FS10 FS11 en PASS), puis la
+  même fiche passe contre le modèle ; 14 cas dans `tests/oracles/fiche-securite-gabarit-client.test.mjs`. Hypothèse non résolue :
+  le modèle réel du client n'est pas dans ce dépôt, la lecture du modèle est générique et testée sur le modèle fictif seulement.
 - **Le thème d'un tenant choisit son jeton de focus pour qu'il tienne 3:1 sur chaque fond** (05/12/2026, TF-2798, TF-3021,
   récidive de TF-1660, TF-1719, TF-1723, TF-1733, TF-1816) — le gabarit POC-to-Prod posait `--focus-anneau: 2px solid
   var(--accent)` ; un tenant à accent sombre sur bandeau sombre (`--brand-bg`) rendait un anneau sous 3:1, `oracle-tokens` T8
