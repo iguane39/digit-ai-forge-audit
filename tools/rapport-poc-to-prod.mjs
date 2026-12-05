@@ -799,11 +799,12 @@ export function coherenceJs() {
 const radarSvg = (famAvg, titre) => {
   const R = 110, CX = 230, CY = 140;
   const pt = (i, v) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / famAvg.length; return `${(CX + Math.cos(a) * R * (v / 5)).toFixed(1)},${(CY + Math.sin(a) * R * (v / 5)).toFixed(1)}`; };
-  const ids = [...[1, 2, 3, 4, 5].map((v) => `radar-anneau-${v}`), 'radar-donnees', ...famAvg.map((_, i) => `radar-lab-${i}`)];
+  const ids = [...[1, 2, 3, 4, 5].map((v) => `radar-anneau-${v}`), 'radar-aire', 'radar-donnees', ...famAvg.map((_, i) => `radar-lab-${i}`)];
   const ok = (id) => ids.filter((x) => x !== id).join(' ');
   return `<svg viewBox="0 0 460 290" class="radar" role="img" aria-label="${esc(titre)}">`
-    + [1, 2, 3, 4, 5].map((v) => `<polygon id="radar-anneau-${v}" data-overlap-ok="${ok(`radar-anneau-${v}`)}" points="${famAvg.map((_, i) => pt(i, v)).join(' ')}" fill="none" stroke="var(--r-trait)" stroke-width="${v === 5 ? 1.2 : 0.6}"/>`).join('')
-    + `<polygon id="radar-donnees" data-overlap-ok="${ok('radar-donnees')}" points="${famAvg.map((f, i) => pt(i, f.avg ?? 0)).join(' ')}" fill="var(--r-bleu)" fill-opacity="0.18" stroke="var(--r-bleu)" stroke-width="2"/>`
+    + [1, 2, 3, 4, 5].map((v) => `<polygon id="radar-anneau-${v}" class="radar-grille" data-overlap-ok="${ok(`radar-anneau-${v}`)}" points="${famAvg.map((_, i) => pt(i, v)).join(' ')}" fill="none" stroke="var(--r-trait)" stroke-width="${v === 5 ? 1.2 : 0.6}"/>`).join('')
+    + `<polygon id="radar-aire" class="radar-aire-fond" data-overlap-ok="${ok('radar-aire')}" points="${famAvg.map((f, i) => pt(i, f.avg ?? 0)).join(' ')}" fill="var(--r-bleu)" fill-opacity="0.18" stroke="none"/>`
+    + `<polygon id="radar-donnees" data-overlap-ok="${ok('radar-donnees')}" points="${famAvg.map((f, i) => pt(i, f.avg ?? 0)).join(' ')}" fill="none" stroke="var(--r-bleu)" stroke-width="2"/>`
     + famAvg.map((f, i) => { const [x, y] = pt(i, 5.75).split(','); return `<text id="radar-lab-${i}" data-overlap-ok="${ok(`radar-lab-${i}`)}" x="${x}" y="${y}" text-anchor="middle" class="rlab">${esc(f.label)} · ${f.avg === null ? '—' : f.avg.toFixed(1)}</text>`; }).join('')
     + '</svg>';
 };

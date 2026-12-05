@@ -40,6 +40,13 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **Le radar du rapport POC-to-Prod passe `oracle-contraste-series`** (05/12/2026, TF-3019, constat 3) — mesuré avant correction sur
+  le rapport rendu : 4 constats CS1 (anneaux de grille à 1,29:1 sur blanc, aire translucide des données à 1,39:1, en clair et en
+  sombre), 0 après. Les cinq anneaux se déclarent grille (`radar-grille`), l'aire translucide devient un polygone de fond
+  (`radar-aire-fond`, sans trait) et le polygone des données garde son seul trait plein de 2 px : aucune couleur ni aucun seuil
+  changés. 3 cas dans `tests/oracles/rapport-radar-contraste.test.mjs`. La barre de filtres à 390 px, citée par le re-audit, n'a pas
+  été reproduite : `render_page.py --matrice-etats` rend PASS à 390 px sur deux rapports fictifs, et `--etats-ouverts` s'arrête sur
+  un champ de recherche invisible avant de juger (outil du skill digit-ai-page-html, hors de ce dépôt).
 - **`build-rapport --copie-output` ne prend plus d'office un « Dashboard tests » antérieur à l'audit** (05/12/2026, TF-3019,
   constat 2) — le plus récent de `output/` s'embarquait même daté d'avant l'audit, donc d'un état du produit que le rapport
   n'audite pas. Le jour du dashboard (lu dans son nom) est comparé à `data.date` : antérieur, il n'est pas pris, le refus nomme le
