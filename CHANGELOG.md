@@ -40,6 +40,18 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **La barre de filtres du rapport POC-to-Prod tient V30 : champ et boutons d'une rangée ont la même hauteur** (06/12/2026,
+  TF-3019, constat 3, part « barre de filtres à 390 px ») — le défaut, déclaré non reproduit le 05/12, tient à ce que ni l'état
+  initial ni `--matrice-etats` n'ouvrent les vues : les barres vivent dans des vues et des panneaux masqués (« NON JOUÉ : aucun
+  déclencheur de filtre »), et `--etats-ouverts` plante sur un champ replié (socle `digit-ai-page-html`, traité à part). Rejoué sur
+  une copie dépliée du rapport rendu depuis `rapport-data-riche.json` : V30 de `render_page.py` relève 1 champ désaligné à 390 px
+  (champ de recherche 33 px, « Réinitialiser » 31 px, bouton de filtre 32 px). Une sonde de session sur les 104 barres des vues et des
+  domaines mesure 2 px d'écart sur 104 barres à 1 280 px et sur 64 à 390 px ; 0 après correction aux deux largeurs. Les trois
+  contrôles (`.adr-fbtn`, `.adr-search`, `.adr-reset`) partagent `box-sizing:border-box;min-height:2.25rem` : aucune couleur ni
+  aucun seuil changés, la rangée garde son retour à la ligne et son alignement centré. Gabarit 1.0.4. 4 cas dans
+  `tests/oracles/rapport-barre-filtres.test.mjs` (rouge rejoué sur le gabarit 1.0.3 : 3 échecs sur 4, dont V30 réel ; le quatrième
+  cas garde la mise en page et reste vert). Limite dite : le contrôle exécuté ne juge que le 390 px et ce qu'une copie dépliée
+  rend visible ; il saute (skip, jamais vert) quand le socle ou son navigateur manque.
 - **Le rapport publie la pondération de son score global** (05/12/2026, TF-3019, constat 4) — le score est la moyenne arithmétique
   des dimensions instruites, arrondie à 0,1, sans coefficient ; le gabarit Markdown et `dimensions.yaml` disent « moyenne pondérée »
   sans publier de poids. Le repère du KPI et la légende de la vue Méthode disent désormais « pondération égale : chaque dimension

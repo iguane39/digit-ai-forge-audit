@@ -327,6 +327,8 @@ section.vue{display:none}section.vue.active{display:block}
 .adr-fopt{display:flex;align-items:center;gap:8px;font-size:.78rem;padding:4px;cursor:pointer;color:var(--r-encre-2)}
 .adr-search{flex:1 1 220px;min-width:180px;font-family:var(--r-texte);font-size:.82rem;padding:8px 12px;border-radius:8px}
 .adr-reset{font-size:.78rem;background:transparent;border:1px solid var(--r-voile);border-radius:8px;padding:8px 12px;cursor:pointer;color:var(--r-attenue)}
+/* TF-3019 : un champ et ses boutons sur une même rangée partagent une hauteur (V30), pas celle de leur texte (33 / 32 / 31 px avant) */
+.adr-fbtn,.adr-search,.adr-reset{box-sizing:border-box;min-height:2.25rem}
 .adr-count{font-family:var(--r-mono);font-size:.72rem;color:var(--r-attenue);margin:4px 0 8px}
 .adr-view{max-width:none}
 .adr-head{margin-bottom:1rem}
@@ -516,7 +518,7 @@ footer.ecarts li{margin:4px 0}
 
   <footer class="report-footer">
 {{PIED}}
-    <p class="rf-gabarit">Gabarit : gd-rapport-audit-poc-to-prod · version du gabarit 1.0.3</p>
+    <p class="rf-gabarit">Gabarit : gd-rapport-audit-poc-to-prod · version du gabarit 1.0.4</p>
   </footer>
 
 </div>

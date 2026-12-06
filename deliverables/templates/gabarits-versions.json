@@ -51,8 +51,8 @@
   },
   "rapport-audit-poc-to-prod.template.html": {
     "id": "gd-rapport-audit-poc-to-prod",
-    "version": "1.0.3",
-    "empreinte": "a4eccc08a5624c5f3e40b93444d467e79b9e2f25d642c3711cf6b56990a4a671"
+    "version": "1.0.4",
+    "empreinte": "002d17a75c78a5f90cf834057e44e2339e1fa2f458747568a5b72e2ce4811d26"
   },
   "rapport-audit.template.md": {
     "id": "gd-rapport-audit-auditcore",
