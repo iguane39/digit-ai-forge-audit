@@ -28,13 +28,13 @@
       "cible": "tools/canevas-modele-donnees.mjs",
       "source_depot": "digit-ai-forge-agents",
       "source_chemin": ".claude/skills/digit-ai-schemas/assets/template-modele-donnees.html",
-      "source_version": "8f6820a7 (2026-11-12) — « digit-ai-schemas : les gabarits déclarent color-scheme en CSS pour chaque thème, les 6 cas SC4 du self-test repassent »",
-      "date_copie": "2026-11-14",
+      "source_version": "54d6b64 (2026-12-05) — « Recettes remises au vert après la fusion des lots fa1, fa3 et fa4 : compte de lisibilité, gabarits de schémas, versions livrées, oracle du pilot au registre (TF-2493, TF-2452) »",
+      "date_copie": "2026-12-06",
       "empreinte": {
         "algo": "sha256",
         "normalisation": "fins de ligne ramenées à LF ; bloc délimité par POLICES-EMBARQUEES:DEBUT .. POLICES-EMBARQUEES:FIN remplacé par un marqueur fixe",
-        "octets_normalises": 35671,
-        "valeur": "d992d6602e5ff65c1bca32721e8fe255adfbdb483c211d2831d1e3a9f47663d9"
+        "octets_normalises": 35893,
+        "valeur": "52479ed01dbfcefaa93f255da0f5885557c575d2fef20476d9c76dc46813b405"
       },
       "repris": [
         "renderDbSchema — géométrie, cartes, badges PK/UK/FK/NN, arêtes ancrées colonne à colonne, couloirs et voie de saut de bande",
@@ -54,7 +54,8 @@
         "TF-1374 (02/10/2026) · re-vendorage : diff c6200ac→61d254f relu en entier — hors du bloc de polices (déjà exclu de l'empreinte), seuls les jetons --sans/--head du canevas changent de valeur (Roboto→Montserrat, +Inter devant DM Sans, TF-1023). Le module ne déclare AUCUN font-family (il s'appuie sur le thème de l'hôte) : rien à porter, seule l'empreinte était en retard.",
         "TF-2006 (28/10/2026) · re-vendorage : diff 61d254f→49611f7 relu en entier — deux media queries de la page porteuse (.page, h1, h2, .subtitle et la règle à 900 px) passent en « screen and », hors des blocs repris (renderDbSchema, renderDbLegend, CSS .db-* / .dbf-*, fitSchema) : aucun report dans tools/canevas-modele-donnees.mjs, empreinte réenregistrée.",
         "Re-vendorage du 06/11/2026 : diff 49611f7→3254b81 relu en entier. Repris : l'emoji « 🔒 » de renderDbSchema et de renderDbLegend devient l'icône SVG `ic-pii` du canevas, recopiée telle quelle (l'emoji est refusé par oracle-slop S6). Non repris, parce que hors de ce que le module vendore : le thème clair par défaut et la bascule de thème de la page, le bouton `theme-toggle` et ses règles, les jetons de focus, la police de marque déclarée, et le `renderDbDictionary` (déjà non repris).",
-        "Re-vendorage du 14/11/2026 (TF-2515) : diff 3254b81→8f6820a7 relu en entier — trois hunks, tous hors des blocs repris (renderDbSchema, renderDbLegend, CSS .db-* / .dbf-*, jetons de couleur, fitSchema) : « color-scheme: light » au bloc :root de la page et « color-scheme: dark » à son bloc [data-theme=\"dark\"] (SC4 de forge-design, TF-2384 / TF-2459), et la marque du footer de la page devenue le gabarit « {marque du footer} » (TF-2350). Aucun report dans tools/canevas-modele-donnees.mjs : le thème de la page porteuse n'est pas vendoré, le rapport d'audit porte le sien. Seule l'empreinte était en retard, réenregistrée."
+        "Re-vendorage du 14/11/2026 (TF-2515) : diff 3254b81→8f6820a7 relu en entier — trois hunks, tous hors des blocs repris (renderDbSchema, renderDbLegend, CSS .db-* / .dbf-*, jetons de couleur, fitSchema) : « color-scheme: light » au bloc :root de la page et « color-scheme: dark » à son bloc [data-theme=\"dark\"] (SC4 de forge-design, TF-2384 / TF-2459), et la marque du footer de la page devenue le gabarit « {marque du footer} » (TF-2350). Aucun report dans tools/canevas-modele-donnees.mjs : le thème de la page porteuse n'est pas vendoré, le rapport d'audit porte le sien. Seule l'empreinte était en retard, réenregistrée.",
+        "Re-vendorage du 06/12/2026 (TF-3019, lot h5) : diff 8f6820a7→54d6b64 relu en entier — un seul hunk de code, dans renderDbSchema (bloc repris), six lignes. Reporté tel quel dans tools/canevas-modele-donnees.mjs : cFk et cLog portent le jeton `var(--c-blue-fg)` et `var(--c-amber-fg)` au lieu de la valeur lue au tracé (CSSV), et le trait des arêtes, la couleur du libellé de cardinalité et le remplissage de la pointe passent de l'attribut stroke/fill à `style=\"stroke:…\"` / `style=\"fill:…\"` (correctif CS1 du thème sombre amont, WCAG 1.4.11). Aucun delta de la copie (H1, H2) touché ; CSSV reste employé par la légende. Mesuré : le rapport rendu depuis tests/fixtures/rapport-data-riche.json est identique à l'octet avant et après ce report (cmp), parce que adapterCanevasHtml (tools/rapport-engine.mjs) convertit déjà tout attribut stroke/fill en couleur littérale vers style=\"…:var(--c-…)\", jeton que le thème du tenant dérive (TOKENS_DERIVES_CSS) ; la copie rejoint donc la source sans changer le rendu du rapport. L'empreinte est réenregistrée après cette relecture."
       ]
     }
   ]

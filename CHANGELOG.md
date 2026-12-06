@@ -40,6 +40,14 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **Le canevas de modèle de données est re-vendoré sur digit-ai-schemas 54d6b64** (06/12/2026, TF-3019, lot h5) — l'étape
+  « Héritage » de la recette était rouge sur main (`canevas-modele-donnees — DÉRIVE`, 16 étapes sur 17) : la source avait changé le
+  05/12 dans `renderDbSchema`, bloc repris. Diff 8f6820a7→54d6b64 relu en entier, un seul hunk de code, six lignes, reporté dans
+  `tools/canevas-modele-donnees.mjs` : les arêtes portent le jeton `var(--c-blue-fg)` / `var(--c-amber-fg)` au lieu de la valeur lue
+  au tracé, et trait, libellé de cardinalité et pointe passent en `style="stroke|fill:…"` (correctif CS1 amont du thème sombre).
+  `HERITAGE.json` : empreinte `52479ed01dbf…` (35 893 octets normalisés), source 54d6b64, copie du 06/12, historique relu. Mesuré :
+  le rapport rendu depuis `rapport-data-riche.json` est identique à l'octet avant et après, `adapterCanevasHtml` convertissant déjà
+  ces attributs vers des jetons ; recette entière 17/17.
 - **La barre de filtres du rapport POC-to-Prod tient V30 : champ et boutons d'une rangée ont la même hauteur** (06/12/2026,
   TF-3019, constat 3, part « barre de filtres à 390 px ») — le défaut, déclaré non reproduit le 05/12, tient à ce que ni l'état
   initial ni `--matrice-etats` n'ouvrent les vues : les barres vivent dans des vues et des panneaux masqués (« NON JOUÉ : aucun
