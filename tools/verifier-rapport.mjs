@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { rel, loadJson, loadYaml, loadTenant, valeurFichierOuUsage, valeurDossierOuUsage } from './lib.mjs';
 import { sequencesCorrompues, cheminsCorrompus, messageTexteCorrompu } from './texte-corrompu.mjs';
+import { balisesDansTexte, texteLu } from './balises-en-clair.mjs';
+import { htmlInlineModele } from './rapport-poc-to-prod.mjs';
 import { STR } from './rapport-engine.mjs';
 import { STYLES_CANEVAS } from './canevas-modele-donnees.mjs';
 
@@ -29,6 +31,27 @@ const data = JSON.parse(raw);
 {
   const corrompu = sequencesCorrompues(JSON.stringify(data));   // les données décodées : une écriture « \u00c3\u00a9 » du JSON ne passe pas à côté
   if (corrompu.total) errors.push(messageTexteCorrompu(path.basename(file), corrompu, { chemins: cheminsCorrompus(data) }));
+}
+
+// 0 bis. Balises qui s'afficheraient EN CLAIR (TF-3212). Le gabarit échappe tout champ de texte brut : une balise de mise en
+// forme écrite dans un tel champ s'affiche telle quelle (426 balises le 14/12/2026, dans un rapport déclaré diffusable). Seuls
+// `perimeter_bullets` et `note_da_bullets` portent du HTML inline, filtré par liste blanche (htmlInlineModele) : ce qu'elle
+// échappe y est jugé de même. `extrait` (citation de code d'une preuve) n'est rendu nulle part : il n'est pas jugé.
+// Règles et exemptions (paramètre « <b> », citation entre accents graves) : tools/balises-en-clair.mjs.
+{
+  const HTML_INLINE = new Set(['perimeter_bullets', 'note_da_bullets']);
+  const touches = [];
+  const parcourir = (v, chemin, html) => {
+    if (typeof v === 'string') {
+      const s = balisesDansTexte(html ? texteLu(htmlInlineModele(v)) : v);
+      if (s.total) touches.push(`${chemin} porte du HTML qui s'afficherait en clair (${s.balises.map((b) => `« ${b} »`).join(', ')})`);
+    } else if (Array.isArray(v)) v.forEach((x, i) => parcourir(x, `${chemin}[${typeof x?.id === 'string' ? x.id : i}]`, html));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'extrait') parcourir(x, chemin ? `${chemin}.${k}` : k, html || HTML_INLINE.has(k));
+  };
+  parcourir(data, '', false);
+  if (touches.length) errors.push(`gabarit rapport-audit : ${touches.slice(0, 5).join(' ; ')}${touches.length > 5 ? ` ; … ${touches.length - 5} autre(s) champ(s)` : ''} — `
+    + 'un champ en texte brut s\'affiche tel qu\'écrit : écrire le texte sans balise, porter la liste ou le gras par perimeter_bullets ou '
+    + 'note_da_bullets (HTML inline du modèle), ou citer la balise entre accents graves (TF-3212)');
 }
 
 // 1. Zéro placeholder résiduel

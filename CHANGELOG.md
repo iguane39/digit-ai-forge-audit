@@ -7,6 +7,17 @@ sources mis à jour.
 ## [Non publié]
 
 ### Ajouté
+- **Une balise HTML affichée en clair dans le rapport se refuse, au rendu et dans les données** (14/12/2026, TF-3212, retour
+  du porteur sur le rapport d'audit d'un produit Client-A) — le rapport (indice 20261214a) est sorti avec les trois portes au
+  vert et 426 balises visibles (« <ul><li><strong>Cas d'usage</strong> ») : le contrat d'instruction du produit autorisait le
+  HTML dans des champs que le gabarit échappait, et aucune porte ne lisait le texte tel qu'il s'affiche. `tools/balises-en-clair.mjs`
+  lit le texte du rendu (balises réelles retirées, entités décodées) et y repère un balisage de mise en forme écrit en clair :
+  fermante, ouvrante à attribut, saut br ou hr, strong ou em nus. Il laisse passer à dessein un paramètre (« --branch <b> »,
+  2 occurrences légitimes dans l'indice b du même rapport), un élément cité comme objet d'un constat (div, h1, img, script) et
+  une citation (élément code, pre, kbd, samp, ou segment entre accents graves). `verifier-rapport-html` refuse le rendu qui en
+  affiche ; `verifier-rapport` refuse, avant tout rendu, le champ en texte brut qui en porte et le nomme
+  (`dimensions[D00].resume`), et juge les deux champs à HTML inline sur ce que leur liste blanche échappe. 7 cas dans
+  `tests/oracles/balises-en-clair.test.mjs`, dont le fait réel rejoué en rouge sur `resume` et `note_da`.
 - **Le rapport POC-to-Prod rend le périmètre et la note Design Authority au format du modèle client** (14/12/2026, TF-3213,
   retour du porteur sur le rapport d'audit d'un produit Client-A ; correctif écrit par le produit, relu puis repris) — le
   modèle client (« Modèle Rapport d'audit POC-to-Prod 20261105b ») décrit le périmètre fonctionnel en puces et sous-puces

@@ -28,6 +28,7 @@ import { jugerForme } from './verifier-forme-rapport.mjs';
 // producteur (une seule source, CONTRIBUTING des oracles) — jamais une regex recopiée.
 import { isPrerelease } from '../oracles/maj-versions.mjs';
 import { sequencesCorrompues, messageTexteCorrompu } from './texte-corrompu.mjs';
+import { balisesEnClair, messageBalisesEnClair } from './balises-en-clair.mjs';
 
 const USAGE = 'Usage: node tools/verifier-rapport-html.mjs <rapport.html> [--design-root <forge-design>] [--sans-oracles-design] [--tenant <tenant.yaml>]';
 const file = process.argv[2];
@@ -66,6 +67,12 @@ const txt = (s) => String(s ?? '').replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/gi
 {
   const corrompu = sequencesCorrompues(h);
   if (corrompu.total) errors.push(messageTexteCorrompu('le rendu', corrompu));
+}
+// TF-3212 : un rendu qui AFFICHE une balise HTML en clair (« <strong> » lu à l'écran) n'est pas diffusable — le 14/12/2026,
+// 426 balises sont parties dans un rapport que cette porte déclarait diffusable. Règles et exemptions : tools/balises-en-clair.mjs.
+{
+  const enClair = balisesEnClair(h);
+  if (enClair.total) errors.push(messageBalisesEnClair(enClair));
 }
 const ph = h.match(/\{\{[^}]+\}\}/g) ?? [];
 if (ph.length) errors.push(`${ph.length} placeholder(s) résiduel(s) — ex: ${[...new Set(ph)].slice(0, 3).join(', ')}`);
