@@ -38,7 +38,8 @@
  * rendue sans son PDF de même indice n'est pas une fiche complète.
  *
  * ── ON RELIT LE FICHIER, ON NE CROIT PAS LA COMMANDE ──────────────────────────────────────
- * Le tirage produit est relu par `verifier-pdf.mjs` (format, pages, fraîcheur) : un code de
+ * Le tirage produit est relu par `verifier-pdf.mjs` (format, pages, fraîcheur ; `--format A4` y
+ * accepte portrait ET paysage, TF-3185, donc un `@page{size:A4 landscape}` passe) : un code de
  * retour 0 d'un navigateur ne prouve pas qu'un octet a été écrit — sous Windows, un PDF ouvert
  * dans une visionneuse verrouille le fichier et l'écriture échoue EN SILENCE.
  *

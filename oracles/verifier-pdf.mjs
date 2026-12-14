@@ -16,8 +16,14 @@
 // D'ou la regle de cet oracle, et elle tient en une phrase : ON RELIT LE FICHIER, ON NE CROIT
 // PAS LA COMMANDE. Un code de retour 0 d'un navigateur ne prouve pas qu'un octet a ete ecrit.
 //
-//   node oracles/verifier-pdf.mjs <fichier.pdf> [--format A4] [--pages-max N]
-//        [--apres <horodatage ms>] [--source <fichier>] [--json-only]
+//   node oracles/verifier-pdf.mjs <fichier.pdf> [--format A4] [--orientation portrait|paysage]
+//        [--pages-max N] [--apres <horodatage ms>] [--source <fichier>] [--json-only]
+//
+// P2 (TF-3185, 14/12/2026) : `--format` accepte les DEUX orientations de la table (A4, A3, LETTER)
+// et le constat DIT laquelle il a lue (portrait, paysage, ou mixte). Un tirage imprime depuis
+// `@page { size: A4 landscape }` rendait FAIL « hors A4 portrait : 842×595 pt » : la table ne
+// comparait que largeur puis hauteur. `--orientation portrait|paysage` la CONTRAINT : un PDF de
+// l'autre orientation est FAIL. Une valeur inconnue est un refus d'usage (exit 2).
 //
 // Verdicts : PASS (exit 0) · FAIL (exit 1) · SKIP motive (exit 2, rien a juger).
 import fs from 'node:fs';
@@ -27,7 +33,7 @@ const args = process.argv.slice(2);
 // TF-2131 : la valeur d'une option est un fichier (ou un nombre), jamais une autre option — `--out --dry-run`
 // écrivait un fichier nommé « --dry-run ». Règle de `valeurFichierOuUsage` (tools/lib.mjs) recopiée ICI : cet oracle
 // est autoportant, embarqué dans le kit, sans import du dépôt.
-const USAGE_OPTION = "usage: node verifier-pdf.mjs <tirage.pdf> [--format A4|A3|LETTER] [--pages-max N] [--apres <horodatage ms>] [--source <fichier>] [--json-only]";
+const USAGE_OPTION = "usage: node verifier-pdf.mjs <tirage.pdf> [--format A4|A3|LETTER] [--orientation portrait|paysage] [--pages-max N] [--apres <horodatage ms>] [--source <fichier>] [--json-only]";
 const opt = (n, d = null) => {
   const i = args.indexOf(n);
   if (i === -1) return d;
@@ -47,6 +53,14 @@ const format = (opt('--format', 'A4') || 'A4').toUpperCase();
 const pagesMax = opt('--pages-max') ? Number(opt('--pages-max')) : null;
 const apres = opt('--apres') ? Number(opt('--apres')) : null;
 const source = opt('--source');
+// TF-3185 : sans --orientation, les deux orientations sont acceptees ; une valeur hors de la liste est un refus d'usage.
+const ORIENTATIONS = ['portrait', 'paysage'];
+const orientationDemandee = opt('--orientation') === null ? null : opt('--orientation').toLowerCase();
+if (orientationDemandee !== null && !ORIENTATIONS.includes(orientationDemandee)) {
+  console.error(`Option --orientation : « ${opt('--orientation')} » inconnue (valeurs : ${ORIENTATIONS.join(', ')}).`);
+  console.error(USAGE_OPTION);
+  process.exit(2);
+}
 
 // A4 en points PostScript : 595,28 × 841,89. Tolerance de 4 pt — les moteurs d'impression
 // arrondissent (Edge rend 594,96 × 841,92 sur la meme feuille de style), et refuser un tirage
@@ -60,6 +74,7 @@ const NJ = [
   "le CONTENU du PDF : ni le texte, ni les polices incorporees, ni les images — cet oracle juge le contenant (format, pages, fraicheur)",
   "un PDF dont les dictionnaires de pages sont dans un flux COMPRESSE ne livre pas /MediaBox en clair : le format est alors declare NON JUGE, jamais faux",
   "la conformite d'accessibilite du PDF (PDF/UA, arbre de structure) — hors perimetre, et aucun moteur d'impression de navigateur ne la produit",
+  "l'orientation lue est celle de /MediaBox : une entree /Rotate (page tournee a l'affichage) n'est pas lue",
 ];
 
 const sortir = (verdict, code) => {
@@ -109,20 +124,45 @@ if (!boites.length) {
 } else if (!attendu) {
   add('SKIP', 'P2', `format « ${format} » inconnu de l'oracle (connus : ${Object.keys(FORMATS).join(', ')})`);
 } else {
-  const mauvaises = boites.filter(([x0, y0, x1, y1]) => {
+  // TF-3185 : la table donne le format en portrait (l < h) ; le paysage est la meme boite tournee.
+  // L'orientation est LUE page par page, jamais deduite de la commande.
+  const proche = (a, b) => Math.abs(a - b) <= TOLERANCE_PT;
+  const lire = ([x0, y0, x1, y1]) => {
     const l = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
-    return Math.abs(l - attendu.l) > TOLERANCE_PT || Math.abs(h - attendu.h) > TOLERANCE_PT;
-  });
-  if (mauvaises.length) {
-    add('FAIL', 'P2', `${mauvaises.length} page(s) hors ${format} portrait : ` +
-      mauvaises.slice(0, 3).map(([x0, y0, x1, y1]) =>
-        `${Math.round(Math.abs(x1 - x0))}×${Math.round(Math.abs(y1 - y0))} pt`).join(', ') +
-      ` (attendu ${Math.round(attendu.l)}×${Math.round(attendu.h)} pt a ${TOLERANCE_PT} pt pres). ` +
-      "La feuille de style du gabarit fait foi pour les marges : c'est la que se corrige un format, " +
-      'jamais dans la ligne de commande');
-  } else {
-    add('PASS', 'P2', `${boites.length} page(s) au format ${format} portrait ` +
-      `(${Math.round(Math.abs(boites[0][2] - boites[0][0]))}×${Math.round(Math.abs(boites[0][3] - boites[0][1]))} pt), ` +
+    if (proche(l, attendu.l) && proche(h, attendu.h)) return 'portrait';
+    if (proche(l, attendu.h) && proche(h, attendu.l)) return 'paysage';
+    return null;
+  };
+  const dims = (b) => `${Math.round(Math.abs(b[2] - b[0]))}×${Math.round(Math.abs(b[3] - b[1]))} pt`;
+  const lues = boites.map((b) => ({ b, o: lire(b) }));
+  const hors = lues.filter((x) => x.o === null);
+  const autres = orientationDemandee ? lues.filter((x) => x.o !== null && x.o !== orientationDemandee) : [];
+  const grandeurs = {
+    portrait: `${Math.round(attendu.l)}×${Math.round(attendu.h)} pt`,
+    paysage: `${Math.round(attendu.h)}×${Math.round(attendu.l)} pt`,
+  };
+  const REGLE_STYLE = "La feuille de style du gabarit fait foi pour les marges : c'est la que se corrige un format, " +
+    'jamais dans la ligne de commande';
+  if (hors.length) {
+    add('FAIL', 'P2', `${hors.length} page(s) hors ${format} ` +
+      (orientationDemandee ? orientationDemandee : 'portrait ou paysage') + ' : ' +
+      hors.slice(0, 3).map((x) => dims(x.b)).join(', ') +
+      ` (attendu ${orientationDemandee
+        ? grandeurs[orientationDemandee]
+        : `${grandeurs.portrait} portrait ou ${grandeurs.paysage} paysage`} a ${TOLERANCE_PT} pt pres). ` +
+      REGLE_STYLE);
+  }
+  if (autres.length) {
+    add('FAIL', 'P2', `${autres.length} page(s) en ${autres[0].o} alors que --orientation ${orientationDemandee} ` +
+      `est exigee : ${autres.slice(0, 3).map((x) => dims(x.b)).join(', ')}. ` +
+      "L'orientation se corrige dans la feuille de style (@page { size: ... }), jamais dans la ligne de commande");
+  }
+  if (!hors.length && !autres.length) {
+    const nb = { portrait: lues.filter((x) => x.o === 'portrait').length, paysage: lues.filter((x) => x.o === 'paysage').length };
+    const lue = nb.portrait && nb.paysage ? `mixte (${nb.portrait} portrait, ${nb.paysage} paysage)`
+      : nb.paysage ? 'paysage' : 'portrait';
+    add('PASS', 'P2', `${boites.length} page(s) au format ${format} ${lue} (${dims(boites[0])}), ` +
+      (orientationDemandee ? `orientation ${orientationDemandee} exigee et conforme, ` : 'orientation lue sans contrainte, ') +
       'lu dans le fichier');
   }
 }

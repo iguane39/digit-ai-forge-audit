@@ -40,6 +40,16 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **`verifier-pdf` accepte un PDF paysage : `--format` ne dit plus « portrait » d'office, et `--orientation` la contraint**
+  (14/12/2026, TF-3185) — un PDF imprimé par `tools/fiche-en-pdf.mjs` depuis `@page { size: A4 landscape }` rendait
+  `FAIL P2 « 1 page(s) hors A4 portrait : 842×595 pt »` : la table `FORMATS` ne comparait que largeur puis hauteur. `--format`
+  (A4, A3, LETTER) lit désormais l'orientation page par page dans `/MediaBox`, accepte les deux et la dit dans son constat
+  (`portrait`, `paysage` ou `mixte (n portrait, m paysage)`) ; `--orientation portrait|paysage` la contraint (paysage exigé
+  sur un PDF portrait = FAIL, et l'inverse) ; une valeur inconnue est un refus d'usage, exit 2, avant toute lecture du fichier.
+  Un format hors table ou une page hors des deux tailles reste FAIL, et le refus donne les deux tailles attendues. `/Rotate`
+  n'est pas lu (déclaré dans `non_juge`). Mesuré sur un PDF réellement imprimé depuis `@page { size: A4 landscape }` :
+  exit 1 avant, exit 0 après. `tests/oracles/verifier-pdf.test.mjs` passe de 8 à 17 cas ; les 9 cas neufs sont rouges sur
+  l'oracle d'avant et verts sur le nouveau.
 - **Le canevas de modèle de données est re-vendoré sur digit-ai-schemas 54d6b64** (06/12/2026, TF-3019, lot h5) — l'étape
   « Héritage » de la recette était rouge sur main (`canevas-modele-donnees — DÉRIVE`, 16 étapes sur 17) : la source avait changé le
   05/12 dans `renderDbSchema`, bloc repris. Diff 8f6820a7→54d6b64 relu en entier, un seul hunk de code, six lignes, reporté dans

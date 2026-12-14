@@ -118,10 +118,13 @@ node oracles/verifier-fiche-securite.mjs <fiche.html> [--seuil-texte 300] [--san
 #   le client publie (garde tous les controles de fond) ; `--trigramme <TRI>` exige le trigramme du PROJET en FS3.
 #   Le tenant les declare (`standard_client.fiche: { gabarit, trigramme }`) :
 node tools/verifier-fiche-client.mjs <fiche.html> --tenant <tenant.yaml> [--sans-pdf]   # lit la declaration et joue l'oracle
-node oracles/verifier-pdf.mjs <fichier.pdf> --format A4 --apres <ms> --source <html>
+node oracles/verifier-pdf.mjs <fichier.pdf> --format A4 [--orientation portrait|paysage] --apres <ms> --source <html>
 #   ON RELIT LE FICHIER, ON NE CROIT PAS LA COMMANDE. P1 complet (%%EOF) · P2 format lu dans
 #   /MediaBox · P3 pages comptees · P4 FRAICHEUR — c'est P4 qui attrape le verrou Windows, ou une
 #   visionneuse ouverte fait echouer l'ecriture EN SILENCE et laisse revalider l'ancien tirage.
+#   P2 (TF-3185) : `--format` (A4, A3, LETTER) accepte les DEUX orientations et le constat dit celle qu'il a
+#   lue (portrait, paysage, ou mixte) ; `--orientation portrait|paysage` la contraint (l'autre orientation
+#   = FAIL) ; une valeur inconnue est un refus d'usage, exit 2. L'orientation est lue dans /MediaBox, pas /Rotate.
 node tools/importer-doctrine.mjs <ref-donnees.json> --ecart <ecart.json>   # (re)génère core/dimensions/doctrine.yaml
 #   PSEUDONYMISE à l'import (commanditaire, éditeurs, produits → la fonction remplie) et REFUSE
 #   d'écrire un pack qui porterait encore un nom interdit. Ce qui ne s'apparie pas sort dans

@@ -31,7 +31,7 @@ const jouer = (...args) => {
   const r = spawnSync(process.execPath, [ORACLE, ...args, '--json-only'], { encoding: 'utf-8' });
   let rapport = null;
   try { rapport = JSON.parse((r.stdout || '').trim()); } catch { /* laissé à l'assertion */ }
-  return { code: r.status, rapport, brut: r.stdout };
+  return { code: r.status, rapport, brut: r.stdout, err: r.stderr };
 };
 const regle = (rapport, r) => (rapport.findings || []).find((f) => f.regle === r);
 
@@ -100,6 +100,166 @@ test('un format hors A4 est refusé, et le constat renvoie à la FEUILLE DE STYL
   assert.match(regle(rapport, 'P2').message, /hors A4 portrait/);
   assert.match(regle(rapport, 'P2').message, /612×792 pt/);
   assert.match(regle(rapport, 'P2').message, /feuille de style du gabarit fait foi/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// TF-3185 (14/12/2026) — `--format A4` n'est pas « A4 portrait ». Un PDF imprimé depuis
+// `@page { size: A4 landscape }` rendait FAIL « hors A4 portrait : 842×595 pt » : la table FORMATS
+// ne comparait que largeur puis hauteur. Décision : `--format` accepte les DEUX orientations et le
+// constat dit laquelle il a lue ; `--orientation portrait|paysage` la contraint ; une valeur
+// inconnue est un refus d'usage (exit 2). Cela vaut pour tous les formats de la table.
+test('TF-3185 — A4 PAYSAGE sans --orientation → PASS, et le constat DIT « paysage »', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-paysage-'));
+  const p = pdfMinimal(dir, 'paysage.pdf', { l: 841.89, h: 595.28 });
+  const { code, rapport } = jouer(p, '--format', 'A4', '--apres', String(Date.now() - 60_000));
+  assert.equal(rapport.verdict, 'PASS');
+  assert.equal(code, 0);
+  assert.equal(regle(rapport, 'P2').statut, 'PASS');
+  assert.match(regle(rapport, 'P2').message, /A4 paysage/);
+  assert.match(regle(rapport, 'P2').message, /842×595 pt/);
+  assert.match(regle(rapport, 'P2').message, /lu dans le fichier/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('TF-3185 — un A4 portrait sans --orientation dit « portrait » (le constat nomme toujours l\'orientation lue)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-portrait-dit-'));
+  const p = pdfMinimal(dir, 'portrait.pdf');
+  const { rapport } = jouer(p);
+  assert.equal(rapport.verdict, 'PASS');
+  assert.match(regle(rapport, 'P2').message, /A4 portrait \(595×842 pt\)/);
+  assert.match(regle(rapport, 'P2').message, /orientation lue sans contrainte/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('TF-3185 — --orientation portrait sur un PDF PAYSAGE → FAIL, le constat nomme l\'orientation lue', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-paysage-refuse-'));
+  const p = pdfMinimal(dir, 'paysage.pdf', { l: 841.89, h: 595.28 });
+  const { code, rapport } = jouer(p, '--format', 'A4', '--orientation', 'portrait');
+  assert.equal(rapport.verdict, 'FAIL');
+  assert.equal(code, 1);
+  const p2 = regle(rapport, 'P2');
+  assert.equal(p2.statut, 'FAIL');
+  assert.match(p2.message, /en paysage alors que --orientation portrait est exigee/);
+  assert.match(p2.message, /842×595 pt/);
+  assert.match(p2.message, /feuille de style/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('TF-3185 — l\'INVERSE : --orientation paysage sur un PDF PORTRAIT → FAIL ; sur un PDF paysage → PASS', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-inverse-'));
+  const portrait = pdfMinimal(dir, 'portrait.pdf');
+  const refus = jouer(portrait, '--format', 'A4', '--orientation', 'paysage');
+  assert.equal(refus.rapport.verdict, 'FAIL');
+  assert.equal(refus.code, 1);
+  assert.match(regle(refus.rapport, 'P2').message, /en portrait alors que --orientation paysage est exigee/);
+  assert.match(regle(refus.rapport, 'P2').message, /595×842 pt/);
+
+  const paysage = pdfMinimal(dir, 'paysage.pdf', { l: 841.89, h: 595.28 });
+  const ok = jouer(paysage, '--format', 'A4', '--orientation', 'paysage');
+  assert.equal(ok.rapport.verdict, 'PASS');
+  assert.equal(ok.code, 0);
+  assert.match(regle(ok.rapport, 'P2').message, /A4 paysage/);
+  assert.match(regle(ok.rapport, 'P2').message, /orientation paysage exigee et conforme/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('TF-3185 — --orientation INCONNUE → refus d\'usage (exit 2), aucun verdict, et avant toute lecture du fichier', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-orient-inconnue-'));
+  const p = pdfMinimal(dir, 'ok.pdf');
+  for (const valeur of ['diagonale', 'landscape', '']) {
+    const { code, rapport, err } = jouer(p, '--orientation', valeur);
+    assert.equal(code, 2, `« ${valeur} » doit être refusée`);
+    assert.equal(rapport, null, 'un refus d\'usage ne rend aucun verdict JSON');
+    assert.match(err, /--orientation/);
+    assert.match(err, /portrait, paysage/);
+    assert.match(err, /usage: node verifier-pdf\.mjs/);
+    assert.match(err, /\[--orientation portrait\|paysage\]/);
+  }
+  // Valeur absente : une option n'est jamais la valeur d'une autre (règle commune des outils, TF-2131).
+  const sans = jouer(p, '--orientation');
+  assert.equal(sans.code, 2);
+  assert.equal(sans.rapport, null);
+  // Le refus précède la lecture du fichier : un fichier absent ne le transforme pas en FAIL P1.
+  const absent = jouer(path.join(dir, 'absent.pdf'), '--orientation', 'diagonale');
+  assert.equal(absent.code, 2);
+  assert.equal(absent.rapport, null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('TF-3185 — la règle vaut pour TOUS les formats de la table : A3 et LETTER, portrait et paysage', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-formats-'));
+  const cas = [
+    ['A3', 841.89, 1190.55, 'portrait'], ['A3', 1190.55, 841.89, 'paysage'],
+    ['LETTER', 612, 792, 'portrait'], ['LETTER', 792, 612, 'paysage'],
+  ];
+  for (const [format, l, h, attendue] of cas) {
+    const p = pdfMinimal(dir, `${format}-${attendue}.pdf`, { l, h });
+    const libre = jouer(p, '--format', format);
+    assert.equal(libre.rapport.verdict, 'PASS', `${format} ${attendue} sans option`);
+    assert.match(regle(libre.rapport, 'P2').message, new RegExp(`${format} ${attendue}`));
+    const autre = attendue === 'portrait' ? 'paysage' : 'portrait';
+    const contraint = jouer(p, '--format', format, '--orientation', autre);
+    assert.equal(contraint.rapport.verdict, 'FAIL', `${format} ${attendue} exigé ${autre}`);
+    assert.equal(contraint.code, 1);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('TF-3185 — la tolérance et le garde-fou de format restent : LETTER paysage n\'est pas un A4, et le refus dit les DEUX tailles attendues', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-hors-format-'));
+  const p = pdfMinimal(dir, 'letter-paysage.pdf', { l: 792, h: 612 });
+  const { code, rapport } = jouer(p, '--format', 'A4');
+  assert.equal(rapport.verdict, 'FAIL');
+  assert.equal(code, 1);
+  assert.match(regle(rapport, 'P2').message, /hors A4 portrait ou paysage/);
+  assert.match(regle(rapport, 'P2').message, /792×612 pt/);
+  assert.match(regle(rapport, 'P2').message, /595×842 pt portrait ou 842×595 pt paysage/);
+  // Edge rend 594,96 × 841,92 pour A4 portrait : la tolérance de 4 pt s'applique aussi au paysage.
+  const edge = pdfMinimal(dir, 'edge-paysage.pdf', { l: 841.92, h: 594.96 });
+  assert.equal(jouer(edge, '--format', 'A4').rapport.verdict, 'PASS');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('TF-3185 — un document aux pages MIXTES est accepté sans contrainte et le dit ; --orientation le refuse', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-mixte-'));
+  const p = path.join(dir, 'mixte.pdf');
+  fs.writeFileSync(p, '%PDF-1.4\n'
+    + '3 0 obj\n<< /Type /Page /MediaBox [0 0 595.28 841.89] >>\nendobj\n'
+    + '4 0 obj\n<< /Type /Page /MediaBox [0 0 841.89 595.28] >>\nendobj\n'
+    + '1 0 obj\n<< /Type /Pages /Count 2 >>\nendobj\ntrailer\n<< /Root 2 0 R >>\n%%EOF\n', 'latin1');
+  const libre = jouer(p, '--format', 'A4');
+  assert.equal(libre.rapport.verdict, 'PASS');
+  assert.match(regle(libre.rapport, 'P2').message, /mixte \(1 portrait, 1 paysage\)/);
+  const contraint = jouer(p, '--format', 'A4', '--orientation', 'paysage');
+  assert.equal(contraint.rapport.verdict, 'FAIL');
+  assert.match(regle(contraint.rapport, 'P2').message, /1 page\(s\) en portrait alors que --orientation paysage est exigee/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Le cas d'origine, joué sur un PDF RÉELLEMENT imprimé : `@page { size: A4 landscape }` passe par
+// `tools/fiche-en-pdf.mjs`, qui relit son tirage avec `--format A4`. Avant TF-3185 il le refusait
+// (« P2 1 page(s) hors A4 portrait : 842×595 pt »). Même classification que le test des deux
+// formats ci-dessous : sans moteur d'impression, SKIP motivé, jamais un PASS silencieux.
+test('TF-3185 — la fiche imprimée depuis « @page { size: A4 landscape } » est ACCEPTÉE par fiche-en-pdf (SKIP motivé sans moteur d\'impression)', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fiche-paysage-'));
+  const html = path.join(dir, 'fiche-paysage - 20261214a.html');
+  fs.writeFileSync(html, '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Paysage</title>'
+    + '<style>@page{size:A4 landscape;margin:8mm}body{font:12px sans-serif}</style></head>'
+    + '<body><h1>Fiche paysage</h1><p>Texte de test.</p></body></html>', 'utf-8');
+  const r = spawnSync(process.execPath, [path.join(RACINE, 'tools', 'fiche-en-pdf.mjs'), html],
+    { encoding: 'utf-8', timeout: 180_000 });
+  const v = verdictNavigateur({ status: r.status, stderr: r.stderr, navigateur: trouverNavigateur() });
+  if (v.verdict === 'SKIP') {
+    fs.rmSync(dir, { recursive: true, force: true });
+    t.skip(v.motif + ` (cherchés : ${NAVIGATEURS.join(', ')})`);
+    return;
+  }
+  assert.equal(v.verdict, 'JUGE', `${v.motif} — sortie : ${r.stderr}`);
+  assert.equal(r.status, 0, `le tirage paysage doit être accepté — sortie : ${r.stderr}`);
+  assert.match(r.stdout, /relu dans le fichier : P1\+P2\+P3\+P4/);
+  const pdf = path.join(dir, 'fiche-paysage - 20261214a.pdf');
+  const relu = jouer(pdf, '--format', 'A4');
+  assert.match(regle(relu.rapport, 'P2').message, /A4 paysage/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
