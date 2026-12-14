@@ -7,6 +7,17 @@ sources mis à jour.
 ## [Non publié]
 
 ### Ajouté
+- **`verifier-rapport` juge la longueur des textes rédigés, d'après un référentiel daté et sourcé** (14/12/2026, TF-3214, retour
+  du porteur sur le rapport d'audit d'un produit Client-A) — le porteur a refusé un rapport que les trois portes déclaraient
+  diffusable : périmètre de D00 en un paragraphe de 3 817 caractères, constats jusqu'à 1 073 caractères, phrases de 74 mots.
+  Le contrôle 12 (`tools/redaction-courte.mjs`) refuse un texte au-delà de la limite de son champ, comptée en caractères du
+  texte affiché (justification du score 200, puce de note pour l'autorité de décision 230, constat 330, action 290, textes
+  d'une règle 270), et une phrase de plus de 30 mots. Les limites vivent dans `deliverables/templates/limites-redaction.json`
+  (date, sources, hypothèses de correspondance des champs, `non_juge`), jamais dans le code ; un référentiel mal formé arrête
+  le vérificateur (sortie 2). Bloquant, comme les autres contrôles qui jugent une valeur écrite : un texte trop long n'est pas
+  un manque légitime. Non jugé, et déclaré : qu'un texte raccourci n'ajoute aucun fait. `CHAMPS_HTML_INLINE`, exporté par
+  `rapport-poc-to-prod.mjs`, est la seule liste des champs à HTML inline que lisent les deux règles de données. 7 cas dans
+  `tests/oracles/redaction-courte.test.mjs`, dont les mesures du relevé rejouées en rouge.
 - **Une balise HTML affichée en clair dans le rapport se refuse, au rendu et dans les données** (14/12/2026, TF-3212, retour
   du porteur sur le rapport d'audit d'un produit Client-A) — le rapport (indice 20261214a) est sorti avec les trois portes au
   vert et 426 balises visibles (« <ul><li><strong>Cas d'usage</strong> ») : le contrat d'instruction du produit autorisait le

@@ -9,7 +9,8 @@ import path from 'node:path';
 import { rel, loadJson, loadYaml, loadTenant, valeurFichierOuUsage, valeurDossierOuUsage } from './lib.mjs';
 import { sequencesCorrompues, cheminsCorrompus, messageTexteCorrompu } from './texte-corrompu.mjs';
 import { balisesDansTexte, texteLu } from './balises-en-clair.mjs';
-import { htmlInlineModele } from './rapport-poc-to-prod.mjs';
+import { htmlInlineModele, CHAMPS_HTML_INLINE } from './rapport-poc-to-prod.mjs';
+import { chargerLimites, jugerRedaction, messageRedaction } from './redaction-courte.mjs';
 import { STR } from './rapport-engine.mjs';
 import { STYLES_CANEVAS } from './canevas-modele-donnees.mjs';
 
@@ -39,7 +40,7 @@ const data = JSON.parse(raw);
 // échappe y est jugé de même. `extrait` (citation de code d'une preuve) n'est rendu nulle part : il n'est pas jugé.
 // Règles et exemptions (paramètre « <b> », citation entre accents graves) : tools/balises-en-clair.mjs.
 {
-  const HTML_INLINE = new Set(['perimeter_bullets', 'note_da_bullets']);
+  const HTML_INLINE = new Set(CHAMPS_HTML_INLINE);
   const touches = [];
   const parcourir = (v, chemin, html) => {
     if (typeof v === 'string') {
@@ -270,6 +271,20 @@ if (referencesDePreuves.length && depotArg === undefined) {
   }
   if (faux.length) errors.push(`${faux.length} preuve(s) « fichier:ligne » sur ${referencesDePreuves.length} ne désignent rien dans le dépôt audité (${racine}) — `
     + `${faux.slice(0, 5).join(' ; ')}${faux.length > 5 ? ` ; … ${faux.length - 5} autre(s)` : ''}`);
+}
+
+// 12. RÉDACTION COURTE (TF-3214). Le 14/12/2026, le porteur a refusé les textes du rapport d'audit d'un produit que les trois
+// portes déclaraient diffusable : périmètre de D00 en un paragraphe de 3 817 caractères, constats jusqu'à 1 073 caractères,
+// phrases de 74 mots. Les limites par champ et la longueur des phrases sont une DONNÉE datée et sourcée,
+// deliverables/templates/limites-redaction.json : le code n'en porte aucune. BLOQUANT, comme les autres contrôles de ce fichier
+// qui jugent une valeur écrite (7, 8 pour le style, 9, 11, texte corrompu) : un texte trop long n'est pas un manque légitime, seul
+// cas que le contrôle 6 laisse en avertissement, et aucune décision ne protège les rapports déjà écrits, comme D-4 (b) le fait pour
+// les relations du contrôle 8. Ce que la règle ne juge pas (un texte raccourci n'ajoute aucun fait) est au `non_juge` du référentiel.
+{
+  let limites;
+  try { limites = chargerLimites(); } catch (e) { console.error(`ERREUR: ${e.message}`); process.exit(2); }
+  const r = jugerRedaction(data, limites);
+  if (r.depassements.length || r.phrasesLongues.length) errors.push(messageRedaction(r, limites));
 }
 
 if (warnings.length) for (const w of warnings) console.error(`AVERTISSEMENT: ${w}`);

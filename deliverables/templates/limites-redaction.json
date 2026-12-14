@@ -1,0 +1,52 @@
+{
+  "schema": "auditcore.limites-redaction/v1",
+  "objet": "Longueur des textes rédigés du rapport d'audit (rapport-data.json), jugée par tools/verifier-rapport.mjs (contrôle 12, TF-3214). Une limite se compte en caractères du texte tel qu'il s'affiche (balises du HTML inline retirées) ; une phrase se compte en mots, au découpage des puces du rapport.",
+  "date": "2026-12-14",
+  "sources": [
+    {
+      "id": "S1",
+      "lu_le": "2026-12-14",
+      "titre": "Lot de retours « Produit-92 - RETOURS - 20261214b », RA-3 : limites du vérificateur de rédaction écrit par le produit (verifier-redaction.mjs, absent de la forge) — justification 200, note Design Authority 230, constat 330, action 290, règle 270 caractères, 30 mots par phrase."
+    },
+    {
+      "id": "S2",
+      "lu_le": "2026-12-14",
+      "titre": "Même lot : refus du porteur sur le rapport d'indice 20261214b (périmètre de D00 en un paragraphe de 3 817 caractères, constats jusqu'à 1 073 caractères, phrases de 74 mots, notes Design Authority de 874 caractères) ; format demandé : chapitres courts, phrases courtes, puces et sous-puces."
+    }
+  ],
+  "champs": [
+    { "champ": "dimensions[].mesure", "libelle": "justification du score de la dimension", "max_caracteres": 200, "sources": ["S1"] },
+    { "champ": "dimensions[].note_da_bullets[]", "libelle": "note pour l'autorité de décision (une puce)", "max_caracteres": 230, "sources": ["S1", "S2"] },
+    { "champ": "dimensions[].note_da", "unite": "phrase", "libelle": "note pour l'autorité de décision (une phrase, rendue en puce)", "max_caracteres": 230, "sources": ["S1", "S2"] },
+    { "champ": "constats[].desc", "libelle": "constat", "max_caracteres": 330, "sources": ["S1", "S2"] },
+    { "champ": "actions[].desc", "libelle": "action", "max_caracteres": 290, "sources": ["S1"] },
+    { "champ": "regles[].preuve", "libelle": "règle : preuve apportée", "max_caracteres": 270, "sources": ["S1"] },
+    { "champ": "regles[].motif", "libelle": "règle : motif du verdict", "max_caracteres": 270, "sources": ["S1"] },
+    { "champ": "regles[].possible", "libelle": "règle : remédiation possible", "max_caracteres": 270, "sources": ["S1"] }
+  ],
+  "mots_par_phrase": {
+    "max": 30,
+    "sources": ["S1", "S2"],
+    "champs": [
+      "dimensions[].resume",
+      "dimensions[].perimeter_bullets[]",
+      "dimensions[].mesure",
+      "dimensions[].note_da_bullets[]",
+      "dimensions[].note_da",
+      "constats[].desc",
+      "actions[].desc",
+      "regles[].preuve",
+      "regles[].motif",
+      "regles[].possible"
+    ]
+  },
+  "hypotheses": [
+    "Les libellés de la source S1 (justification, note Design Authority, constat, action, règle) sont rattachés ici aux champs de rapport-data.json que le rapport affiche sous ces noms : le vérificateur du produit n'est pas dans la forge, ses chemins de champ n'ont pas été lus. La « justification » est la mesure du score d'une dimension (le prompt de conduite d'audit la demande en 3 à 5 lignes) ; la « règle » couvre les trois textes qu'un auditeur écrit pour une règle (preuve, motif, remédiation possible).",
+    "Une phrase est découpée comme les puces du rapport (après « . », « ! », « ? » ou « ; » suivi d'une majuscule, d'un chiffre ou d'un guillemet) ; un mot est un groupe sans espace qui porte au moins une lettre ou un chiffre."
+  ],
+  "non_juge": [
+    "Aucun fait neuf quand un texte est raccourci : comparer le sens de deux versions d'un même texte ne se mesure pas par un script ; la relecture humaine le juge.",
+    "La longueur totale du périmètre (resume, perimeter_bullets) et des cartes de synthèse : la source ne propose aucune limite en caractères ; seules leurs phrases sont jugées.",
+    "La lisibilité au-delà de la longueur : un texte court peut rester obscur."
+  ]
+}

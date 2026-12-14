@@ -59,6 +59,8 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 // écrites sans autre attribut ; toute autre balise est échappée et s'affiche telle quelle. Une entité déjà écrite (&amp;,
 // &lt;, &#39;…) est gardée, pas doublée, et reste du texte : « &lt;code&gt; » s'affiche « <code> », il ne devient pas une
 // balise (TF-3213 : la première version dé-échappait après coup et changeait cette entité en balise).
+/** Les champs d'une dimension rendus en HTML inline par htmlInlineModele ; tout autre champ de texte est du texte brut. */
+export const CHAMPS_HTML_INLINE = Object.freeze(['perimeter_bullets', 'note_da_bullets']);
 const BALISE_MODELE = /<(\/?)(strong|em|b|i|code|li)>|<ul(?: class="pb-sublist")?>|<\/ul>|<br\s*\/?>/gi;
 const escTexteHtml = (s) => s.replace(/&(?!(?:amp|lt|gt|quot|#39|#\d+|#x[0-9a-f]+);)/gi, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export function htmlInlineModele(s) {
