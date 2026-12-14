@@ -7,6 +7,21 @@ sources mis à jour.
 ## [Non publié]
 
 ### Ajouté
+- **Le rapport POC-to-Prod rend le périmètre et la note Design Authority au format du modèle client** (14/12/2026, TF-3213,
+  retour du porteur sur le rapport d'audit d'un produit Client-A ; correctif écrit par le produit, relu puis repris) — le
+  modèle client (« Modèle Rapport d'audit POC-to-Prod 20261105b ») décrit le périmètre fonctionnel en puces et sous-puces
+  (`perimeter_bullets`, sous-liste `ul.pb-sublist`) et interprète strong, em et code dans `note_da_bullets` ; le gabarit
+  1.0.4 rendait `resume` en un paragraphe de texte brut et échappait `note_da_bullets`. Désormais `rapport-poc-to-prod.mjs`
+  passe `perimeter_bullets` et `note_da_bullets` par `htmlInlineModele`, une liste blanche (strong, em, b, i, code, br et
+  la sous-liste pb-sublist, sans attribut) : toute autre balise est échappée, une entité écrite reste du texte. Le gabarit
+  (1.1.1) rend l'encart en puces avec le style du modèle et garde `resume` en texte brut ; la vue Méthode dit la nature de
+  chaque champ. `verifier-rapport` accepte un périmètre D00 en puces non vides et refuse, dans les deux champs à HTML, une
+  balise déséquilibrée ou un élément de liste hors de la sous-liste ; `verifier-rapport-html` accepte le périmètre D00 en
+  puces. Repris du correctif après relecture : `perimeter_label` écarté (champ libre qu'aucun retour ni aucun test ne
+  portait) ; le dé-échappement après coup remplacé par un découpage (une entité `&lt;code&gt;` devenait une balise) ; le
+  manifeste d'écarts ne dit plus « non rédigé » d'un périmètre en puces ; la porte de rendu admet une première puce ouverte
+  sur em ou code. Version 1.1.1 et non 1.1.0 : le 1.1.0 local du produit a un autre contenu. 5 cas dans
+  `tests/oracles/perimetre-puces-modele-client.test.mjs`.
 - **La clôture d'une remédiation exige la boucle de tests rejouée, et le rapport d'audit suivant embarque son Dashboard
   tests d'office** (30/11/2026, TF-2931, consigne du porteur) — `verifier-remediation.mjs --status` rendait PRÊT dès que
   chaque action portait `done` et une preuve, sans que le produit remédié soit retesté. Le suivi écrit par `--init` porte

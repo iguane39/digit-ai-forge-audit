@@ -202,6 +202,15 @@ section.vue{display:none}section.vue.active{display:block}
 .perimeter-block{background:var(--r-surface);border:1px solid var(--r-voile);border-left:1px solid var(--family-color);border-radius:6px;padding:.95rem 1.15rem;margin-bottom:1rem}
 .perimeter-block .pb-label{font-family:var(--r-mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--family-color);margin-bottom:.6rem;font-weight:500}
 .perimeter-block p{font-size:.86rem;line-height:1.65;color:var(--r-encre-2)}
+.perimeter-block ul.pb-bullets{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.5rem}
+.perimeter-block ul.pb-bullets>li{position:relative;padding-left:1.1rem;font-size:.86rem;line-height:1.65;color:var(--r-encre-2)}
+.perimeter-block ul.pb-bullets>li::before{content:'';position:absolute;left:0;top:.6rem;width:5px;height:5px;border-radius:50%;background:var(--family-color);opacity:.85}
+.perimeter-block ul.pb-bullets li strong,.note-da li strong{color:var(--r-encre);font-weight:600}
+.perimeter-block ul.pb-bullets li em,.note-da li em{color:var(--family-color);font-style:normal;font-weight:500}
+.perimeter-block ul.pb-sublist{list-style:none;padding:0;margin:.45rem 0 0 0;display:flex;flex-direction:column;gap:.3rem}
+.perimeter-block ul.pb-sublist>li{position:relative;padding-left:1rem;font-size:.82rem;line-height:1.55;color:var(--r-encre-2)}
+.perimeter-block ul.pb-sublist>li::before{content:'';position:absolute;left:0;top:.55rem;width:4px;height:4px;border-radius:50%;background:var(--family-color);opacity:.55}
+.note-da li code{background:var(--r-surface);padding:.05rem .32rem;border-radius:3px;font-size:.82em;border:1px solid var(--r-voile)}
 .audit-summary{background:var(--r-surface);border-radius:6px;padding:.95rem 1.15rem;font-size:.88rem;color:var(--r-encre-2);line-height:1.7;border-left:1px solid var(--family-color)}
 .audit-summary .as-label{font-family:var(--r-mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--family-color);display:block;margin-bottom:.55rem;font-weight:500}
 .audit-summary ul.as-bullets{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.38rem}
@@ -518,7 +527,7 @@ footer.ecarts li{margin:4px 0}
 
   <footer class="report-footer">
 {{PIED}}
-    <p class="rf-gabarit">Gabarit : gd-rapport-audit-poc-to-prod · version du gabarit 1.0.4</p>
+    <p class="rf-gabarit">Gabarit : gd-rapport-audit-poc-to-prod · version du gabarit 1.1.1</p>
   </footer>
 
 </div>
@@ -625,6 +634,9 @@ function htmlPills(d) {
     : sc ? '<span class="score-pill s' + sc + '">' + escapeHtml(T('score.libelle', sc, T('score.cran.' + sc))) + '</span>' : '<span class="score-pill s0">' + escapeHtml(T('score.absent')) + '</span>';
   return '<div class="dh-pills">' + score + crit + gate + '</div>';
 }
+/* Nature des champs d'une dimension (TF-3212, TF-3213) : le gabarit échappe tout texte brut (resume, motif, constats, plan) ;
+   il insère tels quels les seuls champs que le moteur (rapport-poc-to-prod.mjs) a déjà rendus sûrs : audit_summary_bullets
+   (mesure et preuves échappées, balisage du moteur), perimeter_bullets et note_da_bullets (liste blanche htmlInlineModele). */
 function htmlAuditSummary(d) {
   var puces = (d.audit_summary_bullets || []).map(function (b) { return '<li>' + b + '</li>'; }).join('');
   if (!puces) return '';
@@ -632,11 +644,15 @@ function htmlAuditSummary(d) {
 }
 function htmlDomainPanel(did) {
   var d = DOMAINS[did], fam = FAMILIES.filter(function (f) { return f.key === d.familyKey; })[0];
-  var perimetre = d.resume ? '<div class="perimeter-block"><h4 class="pb-label">' + escapeHtml(T(did === ORDERED_DOMAINS[0] ? 'dim.perimetre0' : 'dim.perimetre')) + '</h4><p>' + escapeHtml(d.resume) + '</p></div>' : '';
+  /* perimeter_bullets (modèle client) : HTML inline déjà filtré au rendu par htmlInlineModele ; sinon le résumé en texte brut */
+  var libPerim = escapeHtml(T(did === ORDERED_DOMAINS[0] ? 'dim.perimetre0' : 'dim.perimetre'));
+  var perimetre = (d.perimeter_bullets || []).length
+    ? '<div class="perimeter-block"><h4 class="pb-label">' + libPerim + '</h4><ul class="pb-bullets">' + d.perimeter_bullets.map(function (b) { return '<li>' + b + '</li>'; }).join('') + '</ul></div>'
+    : (d.resume ? '<div class="perimeter-block"><h4 class="pb-label">' + libPerim + '</h4><p>' + escapeHtml(d.resume) + '</p></div>' : '');
   var off = d.applicability === 'off' ? '<div class="dim-off">' + escapeHtml(T('dim.off', d.motif || T('dim.off_sans_motif'))) + '</div>' : '';
   var note = (d.note_da_bullets || []).length
     ? '<div class="note-da lire" data-mesure-lecture><p class="nda-titre">' + escapeHtml(T('dim.note_titre')) + '</p><div class="nda-inner"><span class="nda-label">' + escapeHtml(T('dim.note_label')) + '</span><ul>'
-      + d.note_da_bullets.map(function (b) { return '<li>' + escapeHtml(b) + '</li>'; }).join('') + '</ul></div></div>'
+      + d.note_da_bullets.map(function (b) { return '<li>' + b + '</li>'; }).join('') + '</ul></div></div>' /* HTML inline filtré au rendu (htmlInlineModele) */
     : '';
   return '<div class="dom-slot" data-dom="' + did + '" data-famille="' + escapeHtml(d.familyKey) + '"' + (state.domain === did ? '' : ' hidden') + '>'
     + '<section class="dim" id="' + did + '">'

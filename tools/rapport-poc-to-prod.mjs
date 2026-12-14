@@ -54,6 +54,23 @@ export const DIMENSION_SCHEMA_BDD = 'D16';
 const DIMENSION_ARCHITECTURE = 'D01';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// HTML inline du modèle client POC-to-Prod (champs `perimeter_bullets` et `note_da_bullets`) : seules <strong> <em> <b> <i>
+// <code> <br> et la sous-liste <ul class="pb-sublist"><li>…</li></ul> sont interprétées, comme dans le modèle, et seulement
+// écrites sans autre attribut ; toute autre balise est échappée et s'affiche telle quelle. Une entité déjà écrite (&amp;,
+// &lt;, &#39;…) est gardée, pas doublée, et reste du texte : « &lt;code&gt; » s'affiche « <code> », il ne devient pas une
+// balise (TF-3213 : la première version dé-échappait après coup et changeait cette entité en balise).
+const BALISE_MODELE = /<(\/?)(strong|em|b|i|code|li)>|<ul(?: class="pb-sublist")?>|<\/ul>|<br\s*\/?>/gi;
+const escTexteHtml = (s) => s.replace(/&(?!(?:amp|lt|gt|quot|#39|#\d+|#x[0-9a-f]+);)/gi, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export function htmlInlineModele(s) {
+  const brut = String(s ?? '');
+  let out = '', i = 0;
+  for (const m of brut.matchAll(BALISE_MODELE)) {
+    out += escTexteHtml(brut.slice(i, m.index))
+      + (m[2] ? `<${m[1]}${m[2].toLowerCase()}>` : /^<ul/i.test(m[0]) ? '<ul class="pb-sublist">' : /^<\/ul/i.test(m[0]) ? '</ul>' : '<br>');
+    i = m.index + m[0].length;
+  }
+  return out + escTexteHtml(brut.slice(i));
+}
 const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(new RegExp(String.fromCharCode(0x2028), 'g'), '\\u2028').replace(new RegExp(String.fromCharCode(0x2029), 'g'), '\\u2029');
 const tronque = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 /** Phrases d'un texte rédigé, découpées sans rien réécrire (une puce par phrase). */
@@ -394,14 +411,14 @@ const FIXES = {
     correspondances: [
       ['Cartes de synthèse', 'syntheses (une carte par entrée, découpée en phrases)'], ['Bandeau du verdict, KPI', 'gate.verdict, dimensions[].score, criticite, gate1b, applicability ; calculés par la règle de la vue Méthode'],
       ['Introduction de famille', 'calculée (scores, refus, règles, constats de la famille) : aucune description de famille au référentiel'],
-      ['Synthèse de l’audit (dimension)', 'dimensions[].mesure et dimensions[].preuves ; périmètre : dimensions[].resume'],
+      ['Synthèse de l’audit (dimension)', 'dimensions[].mesure et dimensions[].preuves (texte brut) ; périmètre : dimensions[].perimeter_bullets (HTML inline du modèle : strong, em, b, i, code, br, sous-liste pb-sublist), sinon dimensions[].resume (texte brut)'],
       ['Matrice de traçabilité', 'regles[] (verdict, preuve, motif, possible, verification_cloture, couverte_par), constats[] (regles), actions[] (couvre, adr)'],
       ['Plan de remédiation', 'calcul unique buildPlan : actions[] puis règles non conformes ou partielles, même calcul que remediation-actions.yaml'],
       ['Toutes les règles', 'regles[] et métadonnées du référentiel fusionné du tenant (titre, dimension, criticité, enforcement)'],
       ['Schéma d’architecture', 'architecture (bandes, nodes, edges), tracé par ports et voies propres'], ['Schéma de base de données et dictionnaire', 'db_schema (canevas vendoré, TF-0940)'],
       ['Reprise applicative', 'reprise[] (label, value, status) ; identification : projet, date, auditeur'], ['Tests, analyses, composants', 'tests[], analyses[], composants[] tels quels'],
       ['Rapport de tests détaillé', 'option --dashboard-tests de build-rapport : dashboard HTML de forge-tests, embarqué compressé, ou lié au-delà du plafond'],
-      ['Note pour l’autorité de décision', 'dimensions[].note_da ou note_da_bullets ; absente des données : bloc non rendu'],
+      ['Note pour l’autorité de décision', 'dimensions[].note_da_bullets (HTML inline du modèle : strong, em, b, i, code, br) ou dimensions[].note_da (texte brut, une puce par phrase) ; absente des données : bloc non rendu'],
     ],
     ecarts_titre: "Ce que ce rapport ne dit pas — manifeste d'écarts", ecarts_apprend: "Ce chapitre liste les absences déclarées : ce qu'aucune donnée ne couvre dans ce rapport, pour que rien ne se devine en silence.",
     ec: {
@@ -417,7 +434,7 @@ const FIXES = {
       non_rattachees: '%1 action(s) sans dimension de rattachement (%2) : visibles au plan, elles sortent du contrat YAML de la forge.',
       fleches: '%1 élément(s) du schéma d’architecture non tracé(s) : %2.',
       criticite: '%1 dimension(s) sans criticité renseignée (%2) : la pastille le dit, aucune criticité n’est supposée.',
-      d00: 'Périmètre de %1 non rédigé (dimensions[%1].resume absent) : la dimension n’affiche pas de description de périmètre.',
+      d00: 'Périmètre de %1 non rédigé (ni dimensions[%1].perimeter_bullets ni dimensions[%1].resume) : la dimension n’affiche pas de description de périmètre.',
       note: "Aucune note pour l'autorité de décision par dimension dans les données : ce bloc de la forme n'est pas rendu.",
       familles: 'Les introductions de famille sont calculées depuis les scores, refus, règles et constats : le référentiel ne porte aucune description de famille.',
       reprise_plate: 'La reprise applicative arrive en liste plate : la forme la rend en un groupe, sans rattachement par famille (aucune source de rattachement dans les données).',
@@ -461,14 +478,14 @@ const FIXES = {
     correspondances: [
       ['Summary cards', 'syntheses (one card per entry, split into sentences)'], ['Verdict banner, KPIs', 'gate.verdict, dimensions[].score, criticite, gate1b, applicability; computed by the rule of the Method view'],
       ['Family introduction', 'computed (scores, refusals, rules, findings of the family): the baseline carries no family description'],
-      ['Audit summary (dimension)', 'dimensions[].mesure and dimensions[].preuves; scope: dimensions[].resume'],
+      ['Audit summary (dimension)', 'dimensions[].mesure and dimensions[].preuves (plain text); scope: dimensions[].perimeter_bullets (inline HTML of the model: strong, em, b, i, code, br, pb-sublist sub-list), else dimensions[].resume (plain text)'],
       ['Traceability matrix', 'regles[] (verdict, preuve, motif, possible, verification_cloture, couverte_par), constats[] (regles), actions[] (couvre, adr)'],
       ['Remediation plan', 'single buildPlan computation: actions[] then non-compliant or partial rules, the same computation as remediation-actions.yaml'],
       ['All rules', 'regles[] and metadata of the tenant merged baseline (title, dimension, criticality, enforcement)'],
       ['Architecture diagram', 'architecture (bandes, nodes, edges), routed with own ports and lanes'], ['Database schema and dictionary', 'db_schema (vendored canvas, TF-0940)'],
       ['Handover', 'reprise[] (label, value, status); identification: projet, date, auditeur'], ['Tests, analyses, components', 'tests[], analyses[], composants[] as given'],
       ['Detailed test report', 'build-rapport --dashboard-tests option: forge-tests HTML dashboard, embedded compressed, or linked above the ceiling'],
-      ['Note for the decision authority', 'dimensions[].note_da or note_da_bullets; absent from the data: block not rendered'],
+      ['Note for the decision authority', 'dimensions[].note_da_bullets (inline HTML of the model: strong, em, b, i, code, br) or dimensions[].note_da (plain text, one bullet per sentence); absent from the data: block not rendered'],
     ],
     ecarts_titre: 'What this report does not say — gap manifest', ecarts_apprend: 'This chapter lists the declared gaps: what no data covers in this report, so nothing is left to guess in silence.',
     ec: {
@@ -484,7 +501,7 @@ const FIXES = {
       non_rattachees: '%1 action(s) without an attached dimension (%2): visible in the plan, they fall out of the forge YAML contract.',
       fleches: '%1 element(s) of the architecture diagram not drawn: %2.',
       criticite: '%1 dimension(s) without criticality (%2): the pill says so, no criticality is assumed.',
-      d00: 'Scope of %1 not written (dimensions[%1].resume missing): the dimension shows no scope description.',
+      d00: 'Scope of %1 not written (neither dimensions[%1].perimeter_bullets nor dimensions[%1].resume): the dimension shows no scope description.',
       note: 'No note for the decision authority per dimension in the data: this block of the form is not rendered.',
       familles: 'Family introductions are computed from scores, refusals, rules and findings: the baseline carries no family description.',
       reprise_plate: 'The handover comes as a flat list: the form renders it as one group, with no family attachment (no attachment source in the data).',
@@ -650,6 +667,7 @@ export function construireDonnees(data, { dimensions, families, lang = 'fr', das
       score: aUnScore(info) ? info.score : null, applicability: info.applicability ?? 'full', motif: info.motif ?? '',
       criticality: CRIT_MIN[info.criticite ?? info.criticality] ?? null, gate1b: ['nogo', 'reserve', 'go'].includes(info.gate1b) ? info.gate1b : null,
       resume: info.resume ?? '', audit_summary_bullets: puces,
+      perimeter_bullets: Array.isArray(info.perimeter_bullets) ? info.perimeter_bullets.map(htmlInlineModele) : [],
       constats: constats.filter((x) => x.dimension === d.id).sort((a, b) => (SEV_ORDRE[a.severite] ?? 9) - (SEV_ORDRE[b.severite] ?? 9))
         .map((x) => ({ titre: x.titre ?? '—', severite: x.severite ?? null, desc: x.desc ?? '',
           preuves: (x.preuves ?? []).map((p) => (typeof p === 'string' ? { type: null, ref: p, desc: '' } : { type: p.type ?? null, ref: p.ref ?? '', desc: p.desc ?? '' })),
@@ -658,7 +676,7 @@ export function construireDonnees(data, { dimensions, families, lang = 'fr', das
         .sort((x, y) => (TAG_ORDRE[x.a.tag] ?? 9) - (TAG_ORDRE[y.a.tag] ?? 9))
         .map(({ a, i }) => ({ id: idsActions[i], titre: a.titre ?? '', desc: a.desc ?? '', tag: TAG_ORDRE[a.tag] !== undefined ? a.tag : 'norm', effort: a.effort ?? '',
           severite: a.severite ?? '', verification: a.verification ?? '', regles: [...new Set([...(a.couvre ?? []), ...(a.adr ?? [])])] })),
-      note_da_bullets: Array.isArray(info.note_da_bullets) ? info.note_da_bullets.map(String) : (info.note_da ? phrases(info.note_da) : []),
+      note_da_bullets: Array.isArray(info.note_da_bullets) ? info.note_da_bullets.map(htmlInlineModele) : (info.note_da ? phrases(info.note_da).map(esc) : []),
       schema_bdd: d.id === DIMENSION_SCHEMA_BDD && Boolean(data.db_schema?.tables?.length),
     };
   }
@@ -727,7 +745,7 @@ export function construireDonnees(data, { dimensions, families, lang = 'fr', das
   const sansCrit = dims.filter((d) => c.byId[d.id] && c.byId[d.id].applicability !== 'off' && !DOMAINS[d.id].criticality).map((d) => d.id);
   if (sansCrit.length) ecarts.push(fmt(F.ec.criticite, sansCrit.length, sansCrit.join(', ')));
   const premiere = dims[0]?.id;
-  if (premiere && !DOMAINS[premiere].resume) ecarts.push(fmt(F.ec.d00, premiere));
+  if (premiere && !DOMAINS[premiere].resume && !DOMAINS[premiere].perimeter_bullets.length) ecarts.push(fmt(F.ec.d00, premiere));
   if (!dims.some((d) => DOMAINS[d.id].note_da_bullets.length)) ecarts.push(F.ec.note);
   ecarts.push(F.ec.familles);
 

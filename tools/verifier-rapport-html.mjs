@@ -154,7 +154,9 @@ else if (manifeste.length < 20) errors.push("RL-10 : manifeste d'écarts vide");
 if (!/id="t-__syntheses"/.test(h) || !['fonctionnelle', 'technique', 'audit'].every(k => new RegExp(`<th>${k}</th>|data-carte="${k}"`, 'i').test(h)))
   errors.push('gabarit rapport-audit : cartes de synthèse absentes du rendu (fonctionnelle, technique, audit)');
 const sectionDim = (id) => (h.match(new RegExp(`<section class="dim" id="${id}">([\\s\\S]*?)</section>`)) ?? [])[1] ?? '';
-if (!/<\/h4>\s*<p>[^<]{10,}/.test(sectionDim('D00')))
+// Résumé en paragraphe, ou puces du modèle client (perimeter_bullets, TF-3213) : la première puce peut s'ouvrir sur toute balise
+// de la liste blanche (strong, em, b, i, code), pas seulement sur strong.
+if (!/<\/h4>\s*(?:<p>[^<]{10,}|<ul class="pb-bullets"><li>(?:<(?:strong|em|b|i|code)>)*[^<]{3,})/.test(sectionDim('D00')))
   errors.push('gabarit rapport-audit : périmètre D00 non rédigé dans le rendu (la section D00 ne porte aucun résumé)');
 if (!/<svg [^>]*data-schema="architecture"/.test(h)) errors.push('gabarit rapport-audit : schéma d\'architecture absent du rendu');
 if (!h.includes('id="v-donnees"')) errors.push('gabarit rapport-audit : vue « Données analysées » (tests / analyses / composants) absente du rendu');

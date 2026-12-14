@@ -153,7 +153,28 @@ if (!rempli(data.syntheses)) errors.push('gabarit rapport-audit : cartes de synt
 else for (const carte of ['fonctionnelle', 'technique', 'audit'])
   if (!rempli(data.syntheses[carte])) errors.push(`gabarit rapport-audit : carte de synthèse « ${carte} » absente ou vide (syntheses.${carte})`);
 const d00 = (data.dimensions ?? []).find(d => d.id === 'D00');
-if (d00 && !rempli(d00.resume)) errors.push('gabarit rapport-audit : périmètre D00 non rédigé (dimensions[D00].resume vide — cas d\'usage, personas, hors périmètre)');
+// TF-3213 : le périmètre se rédige en puces du modèle client (perimeter_bullets) ou en paragraphe (resume) ; une liste de
+// puces vides n'est pas un périmètre rédigé.
+const perimetreEnPuces = (d) => Array.isArray(d?.perimeter_bullets) && d.perimeter_bullets.some(rempli);
+if (d00 && !rempli(d00.resume) && !perimetreEnPuces(d00)) errors.push('gabarit rapport-audit : périmètre D00 non rédigé (dimensions[D00].perimeter_bullets et .resume vides — cas d\'usage, personas, hors périmètre)');
+// TF-3213 : `perimeter_bullets` et `note_da_bullets` portent le HTML inline du modèle client (strong, em, b, i, code, br et la
+// sous-liste ul.pb-sublist, filtrés par htmlInlineModele au rendu). Leurs balises s'équilibrent, et un élément de liste ne vit
+// que dans une sous-liste : une balise ouverte sans fermante met en gras ou en code toute la fin de la puce.
+for (const d of data.dimensions ?? []) {
+  for (const champ of ['perimeter_bullets', 'note_da_bullets']) (Array.isArray(d[champ]) ? d[champ] : []).forEach((b, i) => {
+    const pile = [];
+    let faute = '';
+    for (const m of String(b).matchAll(/<(\/?)(strong|em|b|i|code|li|ul)\b[^>]*>/gi)) {
+      const x = m[2].toLowerCase();
+      if (!m[1]) {
+        if (x === 'li' && pile[pile.length - 1] !== 'ul') { faute = 'élément de liste hors de la sous-liste pb-sublist'; break; }
+        pile.push(x);
+      } else if (pile.pop() !== x) { faute = `fermante ${x} sans ouvrante assortie`; break; }
+    }
+    if (!faute && pile.length) faute = `balise ${pile[pile.length - 1]} jamais fermée`;
+    if (faute) errors.push(`gabarit rapport-audit : dimensions[${d.id}].${champ}[${i}] a des balises déséquilibrées (${faute}) — « ${String(b).slice(0, 60)}… »`);
+  });
+}
 if (!(data.architecture?.nodes ?? []).length) errors.push('gabarit rapport-audit : schéma d\'architecture absent (architecture.nodes vide)');
 if (![data.tests, data.analyses, data.composants].some(rempli))
   errors.push('gabarit rapport-audit : section tests / analyses / composants vide (aucune des trois matières n\'est renseignée)');
