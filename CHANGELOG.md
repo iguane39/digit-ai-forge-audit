@@ -7,6 +7,21 @@ sources mis à jour.
 ## [Non publié]
 
 ### Ajouté
+- **Audit complet par groupes de contrôles : contrat d'instruction et assembleur de `rapport-data.json` fournis par la forge** (18/12/2026,
+  TF-3269, retour RT-172 du lot « Produit-82 - RETOURS - 20261216a ») — le 16/12/2026, un audit complet a dû réécrire le contrat
+  d'instruction des groupes, l'assembleur, la fusion de 5 constats en doublon ; un autre produit l'avait fait le 14/12, et le contrat
+  écrit à la main proposait « purple » et « amber » pour les tables du modèle de données, refusés après coup par `verifier-rapport`.
+  `tools/build-contrat-instruction.mjs` rend le gabarit `deliverables/templates/prompt-instruction-groupes.template.md` pour un plan de
+  groupes (`groupes.json`, chaque dimension du référentiel confiée à un groupe, un seul) : palette de styles, limites de rédaction,
+  verdicts et dimensions sont relus aux sources de la forge, jamais recopiés. `tools/build-rapport-data.mjs` juge la sortie de chaque
+  groupe à son arrivée (schéma `core/schemas/sortie-groupe.schema.json`, dimensions du groupe, palette, longueur des textes), fusionne,
+  retire les constats en doublon (même titre et même dimension ou preuve commune ; fusions déclarées au `--fusions` avec leur motif ;
+  références des actions reportées), consigne les fusions au `--journal`, et ne dépose `--out` qu'après le verdict diffusable de
+  `verifier-rapport` (RT-174). `--groupe <id>` juge une seule sortie. Logique commune : `tools/groupes-audit.mjs`. Mode d'emploi :
+  `docs/AUDIT-COMPLET-MULTI-GROUPES.md`. Non jugé, déclaré : le style des arêtes du schéma d'architecture, la dérivation des analyses
+  depuis les scans, les doublons de titres différents sans preuve commune. 24 cas dans `tests/oracles/rapport-data-groupes.test.mjs`
+  (vert : 2 groupes fusionnés et 1 doublon retiré ; rouges : style de table et de nœud hors palette, 9 formes de sortie invalide,
+  plan incomplet, assemblage refusé par `verifier-rapport`) ; les 6 options de fichier des 2 outils entrent à `outils-option-fichier`.
 - **`verifier-rapport` juge la longueur des textes rédigés, d'après un référentiel daté et sourcé** (14/12/2026, TF-3214, retour
   du porteur sur le rapport d'audit d'un produit Client-A) — le porteur a refusé un rapport que les trois portes déclaraient
   diffusable : périmètre de D00 en un paragraphe de 3 817 caractères, constats jusqu'à 1 073 caractères, phrases de 74 mots.

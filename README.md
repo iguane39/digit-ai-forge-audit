@@ -137,6 +137,15 @@ node tools/verifier-reglages-plateforme.mjs [--registre <fichier>]           # p
 #   RÈGLE UNIQUE : une dimension APPLICABLE sans thème, sans preuve ET sans livrable rend le
 #   référentiel incomplet — elle est NOMMÉE. Non enregistré en CI à ce jour (voir doctrine-ecarts.md).
 node tools/build-catalogue.mjs config/tenants/exemple/tenant.yaml           # catalogue ADR navigable (M7)
+node tools/build-contrat-instruction.mjs <groupes.json> --out <CONTRAT-INSTRUCTION.md>   # audit complet par groupes (TF-3269) : contrat d'instruction, un groupe de dimensions par agent
+node tools/build-rapport-data.mjs <groupes.json> --sorties <dossier> --groupe <id>        # l'agent juge sa sortie avant de la rendre
+node tools/build-rapport-data.mjs <groupes.json> --sorties <dossier> --socle <socle.json> --out <rapport-data.json> [--fusions <f.json>] [--journal <j.json>]
+#   AUDIT COMPLET PAR GROUPES (TF-3269, RT-172 du 16/12/2026) : chaque produit réécrivait le contrat des agents et l'assembleur de
+#   rapport-data.json ; le contrat écrit à la main proposait « purple » et « amber » pour les tables du modèle de données, hors palette.
+#   Le contrat est rendu depuis les sources de la forge (palette du canevas, limites-redaction.json, dimensions), jamais recopié ; chaque
+#   sortie de groupe est jugée à son arrivée (schéma core/schemas/sortie-groupe.schema.json, dimensions du groupe, palette, longueur des
+#   textes) ; la fusion retire les constats en doublon (même titre et même dimension ou preuve commune, fusions déclarées au --fusions) ;
+#   l'assemblage est jugé par verifier-rapport AVANT d'être écrit. Mode d'emploi : docs/AUDIT-COMPLET-MULTI-GROUPES.md
 node tools/build-rapport.mjs <rapport-data.json> --tenant config/tenants/exemple/tenant.yaml # rendu rapport (M5)
 #   FORME PAR DÉFAUT : POC-to-Prod (TF-2145, décision D-171 (a)) — gabarit agnostique
 #   deliverables/templates/rapport-audit-poc-to-prod.template.html ; forme de référence : le rapport d'audit

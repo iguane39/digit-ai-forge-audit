@@ -65,6 +65,13 @@ const CAS = [
   ['maj-versions --out', oracle('maj-versions.mjs'), [DOSSIER_VIDE], '--out', 2],
   ['verifier-pdf --source', oracle('verifier-pdf.mjs'), [path.join(DOSSIER_VIDE, 'x.pdf')], '--source', 2],
   ['decouvrir-oracles --racine', oracle('decouvrir-oracles.mjs'), [], '--racine', 2],
+  // TF-3269 : l'audit complet par groupes (assembleur de rapport-data.json et contrat d'instruction).
+  ['build-rapport-data --out', tool('build-rapport-data.mjs'), [FICHIER, '--sorties', DOSSIER_VIDE], '--out', 2],
+  ['build-rapport-data --socle', tool('build-rapport-data.mjs'), [FICHIER, '--sorties', DOSSIER_VIDE], '--socle', 2],
+  ['build-rapport-data --fusions', tool('build-rapport-data.mjs'), [FICHIER, '--sorties', DOSSIER_VIDE], '--fusions', 2],
+  ['build-rapport-data --journal', tool('build-rapport-data.mjs'), [FICHIER, '--sorties', DOSSIER_VIDE], '--journal', 2],
+  ['build-rapport-data --tenant', tool('build-rapport-data.mjs'), [FICHIER, '--sorties', DOSSIER_VIDE], '--tenant', 2],
+  ['build-contrat-instruction --out', tool('build-contrat-instruction.mjs'), [FICHIER], '--out', 2],
 ];
 
 function jouer(script, ...args) {
