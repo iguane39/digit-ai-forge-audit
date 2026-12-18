@@ -85,7 +85,8 @@ if (cfg.branding?.design_md) {
     else {
       const bg = fm.colors.background ?? '#ffffff';
       const cr = contrastRatio(fm.colors.primary, bg);
-      if (cr < 3) errors.push(`règle 5 (contrast-ratio): primary vs fond = ${cr.toFixed(2)} < 3.0 (WCAG lint-lite)`);
+      // TF-3270 : le seuil est celui de l'oracle de design du rendu (oracle-tokens T5, 4,5:1) ; à 3:1, un accent refusé au rendu passait ici.
+      if (cr < 4.5) errors.push(`règle 5 (contrast-ratio): primary vs fond = ${cr.toFixed(2)} < 4.5 (WCAG AA, seuil de oracle-tokens T5)`);
     }
     const body = fs.readFileSync(dm, 'utf-8');
     for (const m of body.matchAll(/\]\((?!https?:|#)([^)]+)\)/g)) {

@@ -75,7 +75,7 @@ session qui mobilise la forge ; AuditCore ne le découvre pas.
 
 Créer `$TENANT_DIR/DESIGN.md` au format frontmatter (modèle :
 `config/tenants/exemple/DESIGN.md`) depuis les couleurs/typographies fournies.
-**Gate intégré à l'étape 5** (règle 5 du validateur : primary présent, contraste ≥ 3, refs valides).
+**Gate intégré à l'étape 5** (règle 5 du validateur : primary présent, contraste ≥ 4,5 comme oracle-tokens T5, refs valides).
 
 ## 4 · Packs tenant (si fournis)
 

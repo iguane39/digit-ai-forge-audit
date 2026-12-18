@@ -77,6 +77,13 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **La règle 5 de `validate-config` exige 4,5:1 de contraste pour l'accent, comme l'oracle de design du rendu** (18/12/2026,
+  TF-3270, retour RT-173 d'un produit) — l'accent #2a78d6 du tenant `digit-ai` passait `validate-config` (seuil 3:1), puis
+  `verifier-rapport-html` refusait le rendu complet : oracle-tokens T5, 4,42:1 sous 4,5:1. Le seuil de la règle 5 passe de 3 à
+  4,5 sur le même couple (`colors.primary` contre `colors.background`, blanc par défaut) ; le message dit « < 4.5 » et nomme T5.
+  Non jugé, et déclaré : la règle 5 lit le `DESIGN.md`, pas `branding.colors.accent` du tenant, que `build-theme` préfère à
+  `colors.primary`. 5 cas dans `tests/oracles/validate-config-contraste.test.mjs`, dont l'accent du fait en rouge (4,42:1) et
+  la limite des deux côtés (#767676 passe, #777777 est refusé).
 - **`verifier-pdf` accepte un PDF paysage : `--format` ne dit plus « portrait » d'office, et `--orientation` la contraint**
   (14/12/2026, TF-3185) — un PDF imprimé par `tools/fiche-en-pdf.mjs` depuis `@page { size: A4 landscape }` rendait
   `FAIL P2 « 1 page(s) hors A4 portrait : 842×595 pt »` : la table `FORMATS` ne comparait que largeur puis hauteur. `--format`
