@@ -14,6 +14,7 @@
 // .controles-evalues.json) dans ce dossier, en pratique output/05-audits/ du produit, et range sous `old/` les indices
 // précédents de la même famille (tools/copie-output.mjs). Rien n'est écrasé : un fichier de même nom et de contenu
 // différent fait refuser le dépôt (sortie 1). Le contrôle d'un output/ en retard : `node tools/copie-output.mjs --verifier`.
+// TF-3271 : avant ce dépôt, `verifier-rapport-html` juge le rendu ; un rendu non diffusable n'est pas copié (sortie 1, rien écrit dans output/).
 //
 // TF-2145 (décision humaine D-171 (a) du 04/11/2026) — LA FORME PAR DÉFAUT est celle du rapport d'audit POC-to-Prod
 // (gabarit deliverables/templates/rapport-audit-poc-to-prod.template.html, rendu par tools/rapport-poc-to-prod.mjs).
@@ -22,7 +23,7 @@
 // évalués.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import * as yaml from 'js-yaml';
 import { rel, loadTenant, loadJson, loadYaml, valeurFichierOuUsage, valeurDossierOuUsage } from './lib.mjs';
 import { renderRapport, buildPlan, planToActions, controlesEvalues } from './rapport-engine.mjs';
@@ -148,6 +149,18 @@ if (nonProjetees.length)
   console.log(`⚠ ${nonProjetees.length} action(s) hors YAML (dimension non rattachée, visibles au plan HTML) : ${nonProjetees.map(a => a.source).join(', ')}`);
 // TF-2261 : le dépôt dans output/ du produit, après l'écriture du rendu et de ses compagnons.
 if (copieArg !== undefined) {
+  // TF-3271 (RT-174, Produit-82, décision du porteur « A20 » du 18/12/2026) — LA PORTE DE DIFFUSION SE JOUE AVANT LE DÉPÔT.
+  // Le 16/12/2026, le rendu d'indice a est entré dans output/ sous son nom définitif, puis verifier-rapport-html l'a refusé (F11) : un
+  // rapport non diffusable y a séjourné, et le hook de renommage du produit refusait de le ranger. Le rendu reste dans l'espace d'audit,
+  // où il se lit et se corrige ; seul le dépôt est refusé, et la sortie dit pourquoi. La porte est
+  // `verifier-rapport-html <rendu> --tenant <tenant>` : portes d'AuditCore, oracles de design, standard du client quand le tenant le déclare.
+  const porte = spawnSync(process.execPath, [rel('tools', 'verifier-rapport-html.mjs'), out, '--tenant', tenantAbs], { encoding: 'utf-8', maxBuffer: 1e8 });
+  if (porte.stderr) process.stderr.write(porte.stderr);   // refus, avertissements et « NON JUGÉ » : rien ne se tait
+  if (porte.status !== 0) {
+    console.error(`✖ dépôt refusé : le rendu n'est pas diffusable (verifier-rapport-html, sortie ${porte.status ?? 'interrompue'}) — rien n'a été copié dans ${path.resolve(copieArg)} ; le rendu reste dans ${path.dirname(out)}`);
+    process.exit(1);
+  }
+  console.log(`✔ porte de diffusion jouée avant le dépôt (verifier-rapport-html) : ${porte.stdout.trim()}`);
   const dep = deposerCopie({ rendu: out, dossier: copieArg });
   if (dep.refus.length) {
     for (const r of dep.refus) console.error(`ERREUR --copie-output : ${r}`);

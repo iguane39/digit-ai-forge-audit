@@ -77,6 +77,15 @@ sources mis à jour.
   cette entrée : le rendu autonome du kit (ajouté à l'entrée précédente) ; Firefox et Safari ne sont pas essayés.
 
 ### Corrigé
+- **`build-rapport --copie-output` joue `verifier-rapport-html` avant le dépôt et refuse de copier un rendu non diffusable**
+  (18/12/2026, TF-3271, retour RT-174 d'un produit) — le 16/12/2026, le rendu d'indice a est entré dans `output/` sous son nom
+  définitif, puis `verifier-rapport-html` l'a refusé (F11, 12 analyses sans version utilisée) : un rapport non diffusable y a
+  séjourné et le hook de renommage du produit refusait de le ranger. Le dépôt passe désormais par la même porte (`verifier-rapport-html
+  <rendu> --tenant <tenant>`) ; sur un échec, la sortie relaie le refus de la porte, dit « dépôt refusé : le rendu n'est pas
+  diffusable » et sort en 1, sans rien écrire ni ranger dans `output/` ; le rendu et ses compagnons restent dans l'espace d'audit.
+  Sans `--copie-output`, rien ne change. Coût dit : la porte rejoue les oracles de design du dépôt voisin quand il est là (une
+  dizaine de secondes au repos, plus d'une minute sous forte charge). 4 cas dans `tests/oracles/copie-output-porte-diffusion.test.mjs`,
+  dont le rendu corrompu de `rapport-data-texte-corrompu.json` (TF-2797) refusé et rien copié, rejoués rouges avant la correction.
 - **La règle 5 de `validate-config` exige 4,5:1 de contraste pour l'accent, comme l'oracle de design du rendu** (18/12/2026,
   TF-3270, retour RT-173 d'un produit) — l'accent #2a78d6 du tenant `digit-ai` passait `validate-config` (seuil 3:1), puis
   `verifier-rapport-html` refusait le rendu complet : oracle-tokens T5, 4,42:1 sous 4,5:1. Le seuil de la règle 5 passe de 3 à

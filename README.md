@@ -148,7 +148,8 @@ node tools/build-rapport.mjs <rapport-data.json> --tenant config/tenants/exemple
 #   Sans déclaration, la sortie le DIT ("aucun standard client déclaré") : le rapport n'est alors jugé que par les portes d'AuditCore.
 #   Le kit d'audit livre un rendu autonome (build-rapport-standalone.mjs) de la MÊME forme par défaut (TF-2169).
 #   DÉPÔT DANS output/ DU PRODUIT (TF-2261) : `--copie-output <dossier>` (output/05-audits/ du produit) dépose le rendu et ses
-#   compagnons et range l'indice précédent sous old/ ; contrôle d'un output/ en retard :
+#   compagnons et range l'indice précédent sous old/, après avoir joué verifier-rapport-html sur le rendu : un rendu non
+#   diffusable n'est pas copié (sortie 1, TF-3271) ; contrôle d'un output/ en retard :
 #   node tools/copie-output.mjs --verifier <dossier-du-rendu> <output-du-produit>   (exit 0 à jour · 1 en retard · 2 usage)
 #   RAPPORT DE TESTS DÉTAILLÉ (TF-2925) : `--dashboard-tests <Dashboard tests de forge-tests .html>` (écrit par forge-tests
 #   dans output/ du produit à chaque audit de tests, TF-2926) l'embarque compressé dans l'onglet Tests. Avec `--copie-output`
